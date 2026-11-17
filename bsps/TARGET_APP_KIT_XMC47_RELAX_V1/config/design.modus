@@ -447,7 +447,7 @@
                 <Personality template="xmc_spi" version="3.0" instance="StNZnLpN3Mg">
                     <Block location="usic[1].ch[0]" locked="true">
                         <Aliases>
-                            <Alias value="DDR_SPI"/>
+                            <Alias value="usic_1_ch_0"/>
                         </Aliases>
                     </Block>
                     <Parameters>

@@ -69,10 +69,11 @@
 // ============================================================================
 // Hardware Pin Definitions
 // ============================================================================
-#define PIN_MOSI  P0_5  // PlayStation Command (Orange)
-#define PIN_MISO  P0_4  // PlayStation Data (Brown) - Needs 1k-4.7k pull-up to 3.3V
-#define PIN_SCLK  P0_11  // PlayStation Clock (Blue)
-#define PIN_CS    P0_6  // PlayStation Attention / ATT (Yellow)
+#define PIN_MOSI  5  // P0_5 PlayStation Command (Orange)
+#define PIN_MISO  4  // P0_4 PlayStation Data (Brown) - Needs 1k-4.7k pull-up to 3.3V
+#define PIN_SCLK  11  // P0_11 PlayStation Clock (Blue)
+#define PIN_CS    6  // P0_6 PlayStation Attention / ATT (Yellow)
+#define PORT      0
 
 // ============================================================================
 // USB key definitions
@@ -85,6 +86,14 @@
 #define KEY_UP      5
 #define KEY_SPACE   6
 #define KEY_A       7
+
+// ============================================================================
+// XMC channel/pins
+// ============================================================================
+
+#define DDR_SPI_HW  XMC_USIC1_CH0
+#define DDR_CS_PIN 6U
+#define DDR_CS_PORT XMC_GPIO_PORT0
 
 // ============================================================================
 // Data Structures & Globals
@@ -139,12 +148,29 @@ extern "C" {     /* Make sure we have C-declarations in C++ programs */
     static void usbd_hid_keyboard_task(uint8_t key);
 
     // Pad Polling
-    static void SysTick_Handler(void);
+    // static void SysTick_Handler(void);
     static void read_controller(Controller_State_t *state);
 #ifdef __cplusplus
 }
 #endif
 
+// int _write(int file, char *ptr, int len)
+// {
+//    (void)file;
+//    for (int i = 0; i < len; i++){
+//        if (ptr[i] == '\n'){
+//            XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, '\r');
+//        }
+//        XMC_UART_CH_Transmit(CYBSP_DEBUG_UART_HW, ptr[i]);
+//    }
+//    return len;
+// }
+
+void CCU41_0_IRQHandler(void) {
+    XMC_CCU4_SLICE_ClearEvent(CCU41_CC40, XMC_CCU4_SLICE_IRQ_ID_PERIOD_MATCH);
+    poll_ready = true;
+
+}
 
 /***********************************************************************************
  *
@@ -179,7 +205,7 @@ static const U8 usb_hid_keyboard_report[] = {
     0x09, 0x51,        /*   USAGE (Keyboard DownArrow)  -> Index 4 */
     0x09, 0x52,        /*   USAGE (Keyboard UpArrow)    -> Index 5 */
     0x09, 0x2C,        /*   USAGE (Keyboard SpaceBar)   -> Index 6 */
-    0x09, 0x04,        /*   USAGE (Keyboard SpaceBar)   -> Index 7 */
+    0x09, 0x04,        /*   USAGE (Keyboard A)   -> Index 7 */
     
     /* 1-byte Array field: 0 = No key pressed, 1..5 = Key index */
     0x15, 0x01,        /*   LOGICAL_MINIMUM (1) */
@@ -194,14 +220,14 @@ static const U8 usb_hid_keyboard_report[] = {
 // ============================================================================
 // SysTick Interrupt Handler (Fires every 1 ms)
 // ============================================================================
-void SysTick_Handler(void) {
-    ms_ticks++;
+// void SysTick_Handler(void) {
+//     ms_ticks++;
     
-    // Trigger a controller poll every 10 ms (100 Hz)
-    if ((ms_ticks % 10U) == 0U) {
-        poll_ready = true;
-    }
-}
+//     // Trigger a controller poll every 10 ms (100 Hz)
+//     if ((ms_ticks % 10U) == 0U) {
+//         poll_ready = true;
+//     }
+// }
 
 
 /***********************************************************************************
@@ -240,6 +266,11 @@ int main(void)
     /* Initialize printf retarget */
     cy_retarget_io_init(CYBSP_DEBUG_UART_HW);
 
+    // Interrupt for clock
+    NVIC_SetPriority(CCU41_0_IRQn, 10U);
+    NVIC_EnableIRQ(CCU41_0_IRQn);
+    XMC_CCU4_SLICE_StartTimer(CCU41_CC40);
+
     /* \x1b[2J\x1b[;H - ANSI ESC sequence for clear screen */
     printf("\x1b[2J\x1b[;H");
 
@@ -263,36 +294,70 @@ int main(void)
     USBD_Start();
     printf("\nAPP_LOG: USB device stack started\n\n");
     
-    // Configure SysTick to fire every 1 ms (SystemCoreClock is 144 MHz)
-    SysTick_Config(SystemCoreClock / 1000U);
+    // // Configure SysTick to fire every 1 ms (SystemCoreClock is 144 MHz)
+    // SysTick_Config(SystemCoreClock / 1000U);
+    while(1) {
+        read_controller(&current_state);
+        // if (current_state.up) {
+        //     printf("UP\n\n");
+        // }
+        // printf("DOWN: %s\n\n", current_state.down);
+        // printf("LEFT: %s\n\n", current_state.left);
+        // printf("RIGHT: %s\n\n", current_state.down);
+        prev_state = current_state;
+        XMC_Delay(100);
+        read_controller(&current_state);
+        //printf("current state: %s", current_state);
 
-    while(1){
-        if (poll_ready) {
-            poll_ready = false;
-
-            prev_state = current_state;
-            read_controller(&current_state);
-
-            // Example: Detect newly pressed arrows (Rising Edge)
-            if (current_state.up && !prev_state.up) {
-                usbd_hid_keyboard_task(KEY_UP);
-                printf("\nUP\n\n");
-            }
-            if (current_state.down && !prev_state.down) {
-                printf("\nDOWN\n\n");
-                usbd_hid_keyboard_task(KEY_DOWN);
-             }
-            if (current_state.left && !prev_state.left) {
-                printf("\nLEFT\n\n");
-                usbd_hid_keyboard_task(KEY_LEFT);
-            }
-            if (current_state.right && !prev_state.right) {
-                printf("\nRIGHT\n\n");
-                usbd_hid_keyboard_task(KEY_RIGHT);
-            }
+        // Example: Detect newly pressed arrows (Rising Edge)
+        if (current_state.up && !prev_state.up) {
+            usbd_hid_keyboard_task(KEY_UP);
+            printf("\nUP\n\n");
         }
-        usbd_hid_keyboard_task(KEY_A);
+        if (current_state.down && !prev_state.down) {
+            printf("\nDOWN\n\n");
+            usbd_hid_keyboard_task(KEY_DOWN);
+            }
+        if (current_state.left && !prev_state.left) {
+            printf("\nLEFT\n\n");
+            usbd_hid_keyboard_task(KEY_LEFT);
+        }
+        if (current_state.right && !prev_state.right) {
+            printf("\nRIGHT\n\n");
+            usbd_hid_keyboard_task(KEY_RIGHT);
+        }
     }
+    
+
+    // while(1){
+    //     if (poll_ready) {
+    //         poll_ready = false;
+
+    //         printf("poll is ready\n\n");
+    //         prev_state = current_state;
+    //         read_controller(&current_state);
+    //         printf("Read controller\n\n");
+
+    //         // Example: Detect newly pressed arrows (Rising Edge)
+    //         if (current_state.up && !prev_state.up) {
+    //             usbd_hid_keyboard_task(KEY_UP);
+    //             printf("\nUP\n\n");
+    //         }
+    //         if (current_state.down && !prev_state.down) {
+    //             printf("\nDOWN\n\n");
+    //             usbd_hid_keyboard_task(KEY_DOWN);
+    //          }
+    //         if (current_state.left && !prev_state.left) {
+    //             printf("\nLEFT\n\n");
+    //             usbd_hid_keyboard_task(KEY_LEFT);
+    //         }
+    //         if (current_state.right && !prev_state.right) {
+    //             printf("\nRIGHT\n\n");
+    //             usbd_hid_keyboard_task(KEY_RIGHT);
+    //         }
+    //     }
+    //     // usbd_hid_keyboard_task(KEY_A);
+    // }
 }
 
 /* Declare a 4-byte aligned buffer for the OUT endpoint */
@@ -332,7 +397,7 @@ static void usbd_hid_init(void)
 {
     while(--cycles)
     {
-        __NOP();       /* No operation */
+      __NOP();       /* No operation */
     }
 }
 
@@ -345,58 +410,61 @@ static void send_single_key(uint8_t key_index)
     int8_t check_write = 0;
     int8_t check_write2 = 0;
 
-    /* Wait for configuration */
-    while ((USBD_GetState() & USB_STAT_CONFIGURED ) != USB_STAT_CONFIGURED) {
-        
-        /* Ready to Read and Write HID messages. */
-        /* Waiting for USB_STAT_CONFIGURED */
-        delay(50);
-        XMC_GPIO_SetOutputHigh(CYBSP_USER_LED_PORT, CYBSP_USER_LED_PIN);
-        
-        delay(50);
-        XMC_GPIO_SetOutputLow(CYBSP_USER_LED_PORT, CYBSP_USER_LED_PIN);
+    for(int32_t i =0; i < USB_HS_INT_MAX_PACKET_SIZE; i++) {
+        /* Wait for configuration */
+        while ((USBD_GetState() & USB_STAT_CONFIGURED ) != USB_STAT_CONFIGURED) {
+            
+            /* Ready to Read and Write HID messages. */
+            /* Waiting for USB_STAT_CONFIGURED */
 
-        printf("Waiting for connection...\r\n");
-    }
+            delay(XMC_SCU_CLOCK_GetCpuClockFrequency());
+            XMC_GPIO_SetOutputHigh(CYBSP_USER_LED_PORT, CYBSP_USER_LED_PIN);
+            
+            delay(XMC_SCU_CLOCK_GetCpuClockFrequency());
+            XMC_GPIO_SetOutputLow(CYBSP_USER_LED_PORT, CYBSP_USER_LED_PIN);
 
-    /* 1. Send Key Down */
-    check_write = USBD_HID_Write(hid_instance_handle, &report, sizeof(report), 0);
-    if(INPUT_REPORT_SIZE == check_write)
-    {
-        printf("Write transfer successfully completed\n\n");
-    }
-    else if(0 == check_write)
-    {
-        printf("Successful started an asynchronous write transfer or a timeout has occurred and no data was written.\n\n");
-    }
-    else if ((check_write > 0) && (check_write < INPUT_REPORT_SIZE))
-    {
-        printf("Timeout has occurred. Number of bytes that have been written within the given timeout: %d", check_write);
-    }
-    else
-    {
-        printf("Failed to write\n\n");
-    }
-    /* 2. Send Key Up (0 = no keys asserted) */
-    report = KEY_NONE;
-    check_write2 = USBD_HID_Write(hid_instance_handle, &report, sizeof(report), 0);
+            printf("Waiting for connection...\r\n");
+        }
 
-    if(INPUT_REPORT_SIZE == check_write2)
-    {
-        printf("Write transfer successfully completed\n\n");
-    }
-    else if(0 == check_write2)
-    {
-        printf("Successful started an asynchronous write transfer or a timeout has occurred and no data was written.\n\n");
-    }
-    else if ((check_write2 > 0) && (check_write2 < INPUT_REPORT_SIZE))
-    {
-        printf("Timeout has occurred. Number of bytes that have been written within the given timeout: %d", check_write2);
-    }
-    else
-    {
-        printf("Failed to write\n\n");
-    }
+        /* 1. Send Key Down */
+        check_write = USBD_HID_Write(hid_instance_handle, &report, sizeof(report), 0);
+        if(INPUT_REPORT_SIZE == check_write)
+        {
+            printf("Write transfer successfully completed\n\n");
+        }
+        else if(0 == check_write)
+        {
+            printf("Successful started an asynchronous write transfer or a timeout has occurred and no data was written.\n\n");
+        }
+        else if ((check_write > 0) && (check_write < INPUT_REPORT_SIZE))
+        {
+            printf("Timeout has occurred. Number of bytes that have been written within the given timeout: %d", check_write);
+        }
+        else
+        {
+            printf("Failed to write\n\n");
+        }
+        /* 2. Send Key Up (0 = no keys asserted) */
+        report = KEY_NONE;
+        check_write2 = USBD_HID_Write(hid_instance_handle, &report, sizeof(report), 0);
+
+        if(INPUT_REPORT_SIZE == check_write2)
+        {
+            printf("Write transfer successfully completed\n\n");
+        }
+        else if(0 == check_write2)
+        {
+            printf("Successful started an asynchronous write transfer or a timeout has occurred and no data was written.\n\n");
+        }
+        else if ((check_write2 > 0) && (check_write2 < INPUT_REPORT_SIZE))
+        {
+            printf("Timeout has occurred. Number of bytes that have been written within the given timeout: %d", check_write2);
+        }
+        else
+        {
+            printf("Failed to write\n\n");
+        }
+        }
 }
 
 static void usbd_hid_keyboard_task(uint8_t key)
@@ -419,21 +487,23 @@ static uint8_t spi_transfer_byte(uint8_t tx_byte) {
 }
 
 void read_controller(Controller_State_t *state) {
-    const uint8_t tx_poll[5] = {0x01, 0x42, 0x00, 0x00, 0x00};
-    uint8_t rx_data[5] = {0};
+    const uint8_t tx_poll[9] = {0x01, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    uint8_t rx_data[9] = {0};
 
     // Pull ATT (CS) Low using Device Configurator pin macros
     XMC_GPIO_SetOutputLow(DDR_CS_PORT, DDR_CS_PIN);
 
-    for (int i = 0; i < 5; i++) {
+    for (volatile int d = 0; d < 300; d++);
+
+    for (int i = 0; i < 9; i++) {
         rx_data[i] = spi_transfer_byte(tx_poll[i]);
-        for (volatile int d = 0; d < 250; d++);
+        for (volatile int d = 0; d < 350; d++);
     }
 
     // Pull ATT (CS) High
     XMC_GPIO_SetOutputHigh(DDR_CS_PORT, DDR_CS_PIN);
 
-    if (rx_data[1] == 0x41 && rx_data[2] == 0x5A) {
+    if ((rx_data[1] == 0x41 || rx_data[1] == 0x73) && rx_data[2] == 0x5A) {
         uint8_t dpad_byte = ~rx_data[3];
         // uint8_t face_byte = ~rx_data[4];
 
