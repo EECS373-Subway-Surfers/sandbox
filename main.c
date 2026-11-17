@@ -311,20 +311,24 @@ int main(void)
 
         // Example: Detect newly pressed arrows (Rising Edge)
         if (current_state.up && !prev_state.up) {
-            usbd_hid_keyboard_task(KEY_UP);
             printf("\nUP\n\n");
+            usbd_hid_keyboard_task(KEY_UP);
+            printf("\nKey sent\n\n");
         }
         if (current_state.down && !prev_state.down) {
             printf("\nDOWN\n\n");
             usbd_hid_keyboard_task(KEY_DOWN);
+            printf("\nKey sent\n\n");
             }
         if (current_state.left && !prev_state.left) {
             printf("\nLEFT\n\n");
             usbd_hid_keyboard_task(KEY_LEFT);
+            printf("\nKey sent\n\n");
         }
         if (current_state.right && !prev_state.right) {
             printf("\nRIGHT\n\n");
             usbd_hid_keyboard_task(KEY_RIGHT);
+            printf("\nKey sent\n\n");
         }
     }
     
