@@ -194,14 +194,14 @@ static const U8 usb_hid_keyboard_report[] = {
 // ============================================================================
 // SysTick Interrupt Handler (Fires every 1 ms)
 // ============================================================================
-// void SysTick_Handler(void) {
-//     ms_ticks++;
+void SysTick_Handler(void) {
+    ms_ticks++;
     
-//     // Trigger a controller poll every 10 ms (100 Hz)
-//     if ((ms_ticks % 10U) == 0U) {
-//         poll_ready = true;
-//     }
-// }
+    // Trigger a controller poll every 10 ms (100 Hz)
+    if ((ms_ticks % 10U) == 0U) {
+        poll_ready = true;
+    }
+}
 
 
 /***********************************************************************************
@@ -291,7 +291,7 @@ int main(void)
                 usbd_hid_keyboard_task(KEY_RIGHT);
             }
         }
-        usbd_hid_keyboard_task(KEY_UP);
+        usbd_hid_keyboard_task(KEY_A);
     }
 }
 
@@ -345,61 +345,58 @@ static void send_single_key(uint8_t key_index)
     int8_t check_write = 0;
     int8_t check_write2 = 0;
 
-    for(int32_t i =0; i < USB_HS_INT_MAX_PACKET_SIZE; i++) {
-        /* Wait for configuration */
-        while ((USBD_GetState() & USB_STAT_CONFIGURED ) != USB_STAT_CONFIGURED) {
-            
-            /* Ready to Read and Write HID messages. */
-            /* Waiting for USB_STAT_CONFIGURED */
+    /* Wait for configuration */
+    while ((USBD_GetState() & USB_STAT_CONFIGURED ) != USB_STAT_CONFIGURED) {
+        
+        /* Ready to Read and Write HID messages. */
+        /* Waiting for USB_STAT_CONFIGURED */
+        delay(50);
+        XMC_GPIO_SetOutputHigh(CYBSP_USER_LED_PORT, CYBSP_USER_LED_PIN);
+        
+        delay(50);
+        XMC_GPIO_SetOutputLow(CYBSP_USER_LED_PORT, CYBSP_USER_LED_PIN);
 
-            delay(XMC_SCU_CLOCK_GetCpuClockFrequency());
-            XMC_GPIO_SetOutputHigh(CYBSP_USER_LED_PORT, CYBSP_USER_LED_PIN);
-            
-            delay(XMC_SCU_CLOCK_GetCpuClockFrequency());
-            XMC_GPIO_SetOutputLow(CYBSP_USER_LED_PORT, CYBSP_USER_LED_PIN);
+        printf("Waiting for connection...\r\n");
+    }
 
-            printf("Waiting for connection...\r\n");
-        }
+    /* 1. Send Key Down */
+    check_write = USBD_HID_Write(hid_instance_handle, &report, sizeof(report), 0);
+    if(INPUT_REPORT_SIZE == check_write)
+    {
+        printf("Write transfer successfully completed\n\n");
+    }
+    else if(0 == check_write)
+    {
+        printf("Successful started an asynchronous write transfer or a timeout has occurred and no data was written.\n\n");
+    }
+    else if ((check_write > 0) && (check_write < INPUT_REPORT_SIZE))
+    {
+        printf("Timeout has occurred. Number of bytes that have been written within the given timeout: %d", check_write);
+    }
+    else
+    {
+        printf("Failed to write\n\n");
+    }
+    /* 2. Send Key Up (0 = no keys asserted) */
+    report = KEY_NONE;
+    check_write2 = USBD_HID_Write(hid_instance_handle, &report, sizeof(report), 0);
 
-        /* 1. Send Key Down */
-        check_write = USBD_HID_Write(hid_instance_handle, &report, sizeof(report), 0);
-        if(INPUT_REPORT_SIZE == check_write)
-        {
-            printf("Write transfer successfully completed\n\n");
-        }
-        else if(0 == check_write)
-        {
-            printf("Successful started an asynchronous write transfer or a timeout has occurred and no data was written.\n\n");
-        }
-        else if ((check_write > 0) && (check_write < INPUT_REPORT_SIZE))
-        {
-            printf("Timeout has occurred. Number of bytes that have been written within the given timeout: %d", check_write);
-        }
-        else
-        {
-            printf("Failed to write\n\n");
-        }
-        /* 2. Send Key Up (0 = no keys asserted) */
-        report = KEY_NONE;
-        check_write2 = USBD_HID_Write(hid_instance_handle, &report, sizeof(report), 0);
-
-        if(INPUT_REPORT_SIZE == check_write2)
-        {
-            printf("Write transfer successfully completed\n\n");
-        }
-        else if(0 == check_write2)
-        {
-            printf("Successful started an asynchronous write transfer or a timeout has occurred and no data was written.\n\n");
-        }
-        else if ((check_write2 > 0) && (check_write2 < INPUT_REPORT_SIZE))
-        {
-            printf("Timeout has occurred. Number of bytes that have been written within the given timeout: %d", check_write2);
-        }
-        else
-        {
-            printf("Failed to write\n\n");
-        }
-        }
+    if(INPUT_REPORT_SIZE == check_write2)
+    {
+        printf("Write transfer successfully completed\n\n");
+    }
+    else if(0 == check_write2)
+    {
+        printf("Successful started an asynchronous write transfer or a timeout has occurred and no data was written.\n\n");
+    }
+    else if ((check_write2 > 0) && (check_write2 < INPUT_REPORT_SIZE))
+    {
+        printf("Timeout has occurred. Number of bytes that have been written within the given timeout: %d", check_write2);
+    }
+    else
+    {
+        printf("Failed to write\n\n");
+    }
 }
 
 static void usbd_hid_keyboard_task(uint8_t key)

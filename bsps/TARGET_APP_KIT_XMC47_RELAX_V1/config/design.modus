@@ -146,8 +146,8 @@
                     <Parameters>
                         <Param id="inFlash" value="true"/>
                         <Param id="input_hysteresis" value="XMC_GPIO_INPUT_HYSTERESIS_STANDARD"/>
-                        <Param id="input_mode" value="XMC_GPIO_MODE_INPUT_TRISTATE"/>
-                        <Param id="io_function" value="XMC_GPIO_INPUT_OUTPUT"/>
+                        <Param id="input_mode" value="XMC_GPIO_MODE_INPUT_PULL_UP"/>
+                        <Param id="io_function" value="XMC_GPIO_INPUT"/>
                         <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_LOW"/>
                         <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
                         <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_NONE"/>
@@ -159,13 +159,13 @@
                         <Param id="inFlash" value="true"/>
                         <Param id="input_hysteresis" value="XMC_GPIO_INPUT_HYSTERESIS_STANDARD"/>
                         <Param id="input_mode" value="XMC_GPIO_MODE_INPUT_TRISTATE"/>
-                        <Param id="io_function" value="XMC_GPIO_INPUT_OUTPUT"/>
+                        <Param id="io_function" value="XMC_GPIO_HWCTRL"/>
                         <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_LOW"/>
                         <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
-                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_NONE"/>
+                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_STRONG_MEDIUM_EDGE"/>
                     </Parameters>
                 </Personality>
-                <Personality template="xmc_pin" version="1.0" instance="5TE3IZoVPVQ">
+                <Personality template="xmc_pin" version="1.0" instance="TPBc1Cjba4U">
                     <Block location="ioss[0].port[0].pin[6]" locked="true">
                         <Aliases>
                             <Alias value="DDR_CS"/>
@@ -174,7 +174,7 @@
                     <Parameters>
                         <Param id="inFlash" value="true"/>
                         <Param id="input_hysteresis" value="XMC_GPIO_INPUT_HYSTERESIS_STANDARD"/>
-                        <Param id="input_mode" value="XMC_GPIO_MODE_INPUT_TRISTATE"/>
+                        <Param id="input_mode" value="XMC_GPIO_MODE_INPUT_PULL_UP"/>
                         <Param id="io_function" value="XMC_GPIO_INPUT_OUTPUT"/>
                         <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_LOW"/>
                         <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
@@ -492,7 +492,7 @@
                         <Param id="SclkoutOutputMaster" value="MasterShiftClock"/>
                         <Param id="SclkoutOutputSlave" value="SCLKOUTNone"/>
                         <Param id="SelectControl" value="Direct"/>
-                        <Param id="ShiftClockSignalSclkout" value="XMC_SPI_CH_BRG_SHIFT_CLOCK_PASSIVE_LEVEL_0_DELAY_ENABLED"/>
+                        <Param id="ShiftClockSignalSclkout" value="XMC_SPI_CH_BRG_SHIFT_CLOCK_PASSIVE_LEVEL_1_DELAY_DISABLED"/>
                         <Param id="ShowSystemRelatedOutputs" value="false"/>
                         <Param id="StandardReceiveBufferEvent" value="false"/>
                         <Param id="StandardReceiveBufferEventSRSel" value="0"/>
@@ -512,7 +512,7 @@
                         <Param id="WordLength" value="8"/>
                         <Param id="configuration" value="auto"/>
                         <Param id="inFlash" value="true"/>
-                        <Param id="s_selo0" value="true"/>
+                        <Param id="s_selo0" value="false"/>
                         <Param id="s_selo1" value="false"/>
                         <Param id="s_selo2" value="false"/>
                         <Param id="s_selo3" value="false"/>
@@ -527,10 +527,6 @@
                 <Net>
                     <Port name="ioss[0].port[0].pin[4].digital_in[0]"/>
                     <Port name="usic[1].ch[0].dx0[0]"/>
-                </Net>
-                <Net>
-                    <Port name="ioss[0].port[0].pin[6].digital_out[0]"/>
-                    <Port name="usic[1].ch[0].selo0[0]"/>
                 </Net>
                 <Net>
                     <Port name="ioss[0].port[0].pin[11].digital_out[0]"/>

@@ -241,3 +241,5 @@
 36	237	8163120551920136	C:/Users/allyang/sandbox/build/Debug/libraries_shared/mtb-xmclib-cat3/XMCLib/src/xmc_uart.o	c257743b541881c3
 20	266	8163120551774848	C:/Users/allyang/sandbox/build/Debug/local/main.o	b33b5524d710166d
 266	518	8163120554230494	build/APP_KIT_XMC47_RELAX_V1/Debug/mtb-example-xmc-usb-device-hid-generic.elf	f1d13bb41b3065ed
+21	424	8165816874736351	C:/Users/allyang/sandbox/build/Debug/local/main.o	b33b5524d710166d
+424	1016	8165816878752576	build/APP_KIT_XMC47_RELAX_V1/Debug/mtb-example-xmc-usb-device-hid-generic.elf	f1d13bb41b3065ed
