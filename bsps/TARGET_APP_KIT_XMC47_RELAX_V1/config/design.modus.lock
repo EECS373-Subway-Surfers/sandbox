@@ -1,5 +1,5 @@
 HOSTNAME=EECS373-12
-PID=14304
-PIPE=\\.\PIPE\337b2a43-bf99-40c7-8dd5-fe38ce839209
+PID=784
+PIPE=\\.\PIPE\8f2fe0fd-7057-4531-bc2c-d8c06a8c3ca8
 LIBRARIES=C:/Users/allyang/.modustoolbox/global/device-db/release-v4.41.0/props.json;C:/Users/allyang/mtb_shared/mtb-xmclib-cat3/release-v4.7.0/props.json;
 USERNAME=allyang

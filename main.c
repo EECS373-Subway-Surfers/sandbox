@@ -148,18 +148,14 @@ extern "C" {     /* Make sure we have C-declarations in C++ programs */
     static void usbd_hid_keyboard_task(uint8_t key);
 
 
-    // Pad Polling
+    // Playstation Polling
     void SysTick_Handler(void);
     static void read_controller(Controller_State_t *state);
+    // static void send_controller_command(const uint8_t *cmd);
+    // static void configure_controller_digital(void);
 #ifdef __cplusplus
 }
 #endif
-
-// void CCU41_0_IRQHandler(void) {
-//     XMC_CCU4_SLICE_ClearEvent(CCU41_CC40, XMC_CCU4_SLICE_IRQ_ID_PERIOD_MATCH);
-//     poll_ready = true;
-
-// }
 
 /***********************************************************************************
  *
@@ -212,11 +208,8 @@ static const U8 usb_hid_keyboard_report[] = {
 // ============================================================================
 void SysTick_Handler(void) {
     ms_ticks++;
-    
-    // Trigger a controller poll every 1 ms (100 Hz)
-    if ((ms_ticks % 1U) == 0U) {
-        poll_ready = true;
-    }
+    // Trigger a controller poll every 4 ms (250 Hz)
+    poll_ready = true;
 }
 
 
@@ -284,49 +277,17 @@ int main(void)
     USBD_Start();
     printf("\nAPP_LOG: USB device stack started\n\n");
     
-    // // Configure SysTick to fire every 1 ms (SystemCoreClock is 144 MHz)
-    SysTick_Config(SystemCoreClock / 1000U);
-    // while(1) {
-    //     // if (current_state.up) {
-    //     //     printf("UP\n\n");
-    //     // }
-    //     // printf("DOWN: %s\n\n", current_state.down);
-    //     // printf("LEFT: %s\n\n", current_state.left);
-    //     // printf("RIGHT: %s\n\n", current_state.down);
-    //     prev_state = current_state;
-    //     XMC_Delay(100);
-    //     read_controller(&current_state);
-    //     //printf("current state: %s", current_state);
+    // Configure SysTick to fire every 8 ms (SystemCoreClock is 144 MHz)
+    SysTick_Config(SystemCoreClock / 500U); 
 
-    //     // Example: Detect newly pressed arrows (Rising Edge)
-    //     if (current_state.up && !prev_state.up) {
-    //         printf("\nUP\n\n");
-    //         usbd_hid_keyboard_task(KEY_UP);
-    //         printf("\nKey sent\n\n");
-    //     }
-    //     if (current_state.down && !prev_state.down) {
-    //         printf("\nDOWN\n\n");
-    //         usbd_hid_keyboard_task(KEY_DOWN);
-    //         printf("\nKey sent\n\n");
-    //         }
-    //     if (current_state.left && !prev_state.left) {
-    //         printf("\nLEFT\n\n");
-    //         usbd_hid_keyboard_task(KEY_LEFT);
-    //         printf("\nKey sent\n\n");
-    //     }
-    //     if (current_state.right && !prev_state.right) {
-    //         printf("\nRIGHT\n\n");
-    //         usbd_hid_keyboard_task(KEY_RIGHT);
-    //         printf("\nKey sent\n\n");
-    //     }
-    // }
-    
+    // // Configure controller to digital mode
+    // configure_controller_digital();
 
     while(1){
-        // if (poll_ready) {
-        //     poll_ready = false;
+        if (poll_ready) {
+            poll_ready = false;
 
-            // printf("poll is ready\n\n");
+            printf("poll ready\n\n");
             // prev_state = current_state;
             read_controller(&current_state);
             printf("Read controller\n\n");
@@ -348,7 +309,7 @@ int main(void)
                 printf("\nRIGHT\n\n");
                 usbd_hid_keyboard_task(KEY_RIGHT);
             }
-        // }
+        }
     }
 }
 
@@ -538,6 +499,7 @@ void read_controller(Controller_State_t *state) {
         */
     }
 }
+
 
 
 /* [] END OF FILE */

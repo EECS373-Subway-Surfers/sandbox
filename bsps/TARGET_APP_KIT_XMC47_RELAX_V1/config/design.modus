@@ -128,7 +128,7 @@
                         <Alias value="CYBSP_ETH_CRS"/>
                     </Aliases>
                 </Block>
-                <Personality template="xmc_ccu4_global" version="1.0" instance="npOmqqIQMlI">
+                <Personality template="xmc_ccu4_global" version="1.0" instance="qnw-WiTpnjg">
                     <Block location="ccu4[0]" locked="true"/>
                     <Parameters>
                         <Param id="mc_shadow_tx_function" value="XMC_CCU4_SLICE_MCMS_ACTION_TRANSFER_PR_CR"/>
@@ -395,7 +395,7 @@
                     <Parameters>
                         <Param id="AlternativeInterrupt" value="false"/>
                         <Param id="AlternativeInterruptSRSel" value="0"/>
-                        <Param id="BaudRate" value="115200"/>
+                        <Param id="BaudRate" value="250000"/>
                         <Param id="BaudRateGeneratorClockSrc" value="XMC_USIC_CH_BRG_CLOCK_SOURCE_DIVIDER"/>
                         <Param id="ClockDividerMode" value="XMC_USIC_CH_BRG_CLOCK_DIVIDER_MODE_FRACTIONAL"/>
                         <Param id="CollisionDetectionEvent" value="false"/>
@@ -454,7 +454,7 @@
                         <Param id="AlternativeInterrupt" value="false"/>
                         <Param id="AlternativeInterruptSRSel" value="0"/>
                         <Param id="BoudRateGeneratorEvent" value="false"/>
-                        <Param id="BusSpeed" value="19.2"/>
+                        <Param id="BusSpeed" value="60.0"/>
                         <Param id="ClockDividerMode" value="XMC_USIC_CH_BRG_CLOCK_DIVIDER_MODE_NORMAL"/>
                         <Param id="DX1InputStageMaster" value="DX1None"/>
                         <Param id="DX2InputStageMaster" value="DX2None"/>
