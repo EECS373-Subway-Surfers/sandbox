@@ -54,6 +54,9 @@
 #include "USB.h"
 #include "USB_HID.h"
 
+/* LCD header file includes */
+#include "ili9488.h"
+
 /***********************************************************************************
  *       Defines configurable
  **********************************************************************************/
@@ -248,6 +251,20 @@ int main(void)
 
     /* Initialize printf retarget */
     cy_retarget_io_init(CYBSP_DEBUG_UART_HW);
+
+    /* -------------------------TESTING LCD WORKING---------------------------- */
+    /* since it takes so long to draw/fill screen whatever, if we're testing this alongside subway surfers move to bottom of main so it does it after game has ended */
+
+    /* Initialize for LCD */
+    ILI9488_Init();
+    printf("LCD initialized\n");
+
+    //fill screen with one color
+    fillScreen(color565(255, 255, 0));
+    XMC_Delay(100);
+    fillScreen(color565(0, 255, 0));
+    /* TESTING LCD WORKING */
+
 
     // // Interrupt for clock
     // NVIC_SetPriority(CCU41_0_IRQn, 10U);

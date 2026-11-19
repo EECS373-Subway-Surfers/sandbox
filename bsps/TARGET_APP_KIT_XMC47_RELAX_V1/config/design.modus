@@ -141,6 +141,18 @@
                         <Param id="sr" value="3"/>
                     </Parameters>
                 </Personality>
+                <Personality template="xmc_pin" version="1.0" instance="J6gHPm3knC4">
+                    <Block location="ioss[0].port[0].pin[1]" locked="true"/>
+                    <Parameters>
+                        <Param id="inFlash" value="true"/>
+                        <Param id="input_hysteresis" value="XMC_GPIO_INPUT_HYSTERESIS_STANDARD"/>
+                        <Param id="input_mode" value="XMC_GPIO_MODE_INPUT_TRISTATE"/>
+                        <Param id="io_function" value="XMC_GPIO_HWCTRL"/>
+                        <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_LOW"/>
+                        <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
+                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_STRONG_MEDIUM_EDGE"/>
+                    </Parameters>
+                </Personality>
                 <Personality template="xmc_pin" version="1.0" instance="jeS32kHCuZs">
                     <Block location="ioss[0].port[0].pin[4]" locked="true"/>
                     <Parameters>
@@ -181,6 +193,18 @@
                         <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_NONE"/>
                     </Parameters>
                 </Personality>
+                <Personality template="xmc_pin" version="1.0" instance="5fJZzLVeFM8">
+                    <Block location="ioss[0].port[0].pin[10]" locked="true"/>
+                    <Parameters>
+                        <Param id="inFlash" value="true"/>
+                        <Param id="input_hysteresis" value="XMC_GPIO_INPUT_HYSTERESIS_STANDARD"/>
+                        <Param id="input_mode" value="XMC_GPIO_MODE_INPUT_TRISTATE"/>
+                        <Param id="io_function" value="XMC_GPIO_INPUT_OUTPUT"/>
+                        <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_LOW"/>
+                        <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
+                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_NONE"/>
+                    </Parameters>
+                </Personality>
                 <Personality template="xmc_pin" version="1.0" instance="3y_Me3etjX4">
                     <Block location="ioss[0].port[0].pin[11]" locked="true"/>
                     <Parameters>
@@ -189,6 +213,22 @@
                         <Param id="input_mode" value="XMC_GPIO_MODE_INPUT_TRISTATE"/>
                         <Param id="io_function" value="XMC_GPIO_INPUT_OUTPUT"/>
                         <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_LOW"/>
+                        <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
+                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_NONE"/>
+                    </Parameters>
+                </Personality>
+                <Personality template="xmc_pin" version="1.0" instance="3TJDCo9rmo8">
+                    <Block location="ioss[0].port[0].pin[14]" locked="true">
+                        <Aliases>
+                            <Alias value="LCD_RST"/>
+                        </Aliases>
+                    </Block>
+                    <Parameters>
+                        <Param id="inFlash" value="true"/>
+                        <Param id="input_hysteresis" value="XMC_GPIO_INPUT_HYSTERESIS_STANDARD"/>
+                        <Param id="input_mode" value="XMC_GPIO_MODE_INPUT_TRISTATE"/>
+                        <Param id="io_function" value="XMC_GPIO_INPUT_OUTPUT"/>
+                        <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_HIGH"/>
                         <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
                         <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_NONE"/>
                     </Parameters>
@@ -220,6 +260,50 @@
                         <Param id="input_hysteresis" value="XMC_GPIO_INPUT_HYSTERESIS_STANDARD"/>
                         <Param id="input_mode" value="XMC_GPIO_MODE_INPUT_TRISTATE"/>
                         <Param id="io_function" value="XMC_GPIO_INPUT_OUTPUT"/>
+                        <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_LOW"/>
+                        <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
+                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_NONE"/>
+                    </Parameters>
+                </Personality>
+                <Personality template="xmc_pin" version="1.0" instance="AJWFEeQZndw">
+                    <Block location="ioss[0].port[3].pin[11]" locked="true">
+                        <Aliases>
+                            <Alias value="LCD_DATA"/>
+                        </Aliases>
+                    </Block>
+                    <Parameters>
+                        <Param id="inFlash" value="true"/>
+                        <Param id="input_hysteresis" value="XMC_GPIO_INPUT_HYSTERESIS_STANDARD"/>
+                        <Param id="input_mode" value="XMC_GPIO_MODE_INPUT_TRISTATE"/>
+                        <Param id="io_function" value="XMC_GPIO_INPUT_OUTPUT"/>
+                        <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_HIGH"/>
+                        <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
+                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_NONE"/>
+                    </Parameters>
+                </Personality>
+                <Personality template="xmc_pin" version="1.0" instance="5w_dMbkwR-g">
+                    <Block location="ioss[0].port[3].pin[13]" locked="true">
+                        <Aliases>
+                            <Alias value="LCD_CS"/>
+                        </Aliases>
+                    </Block>
+                    <Parameters>
+                        <Param id="inFlash" value="true"/>
+                        <Param id="input_hysteresis" value="XMC_GPIO_INPUT_HYSTERESIS_STANDARD"/>
+                        <Param id="input_mode" value="XMC_GPIO_MODE_INPUT_TRISTATE"/>
+                        <Param id="io_function" value="XMC_GPIO_INPUT_OUTPUT"/>
+                        <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_HIGH"/>
+                        <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
+                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_NONE"/>
+                    </Parameters>
+                </Personality>
+                <Personality template="xmc_pin" version="1.0" instance="SP6khxb2vz8">
+                    <Block location="ioss[0].port[3].pin[14]" locked="true"/>
+                    <Parameters>
+                        <Param id="inFlash" value="true"/>
+                        <Param id="input_hysteresis" value="XMC_GPIO_INPUT_HYSTERESIS_STANDARD"/>
+                        <Param id="input_mode" value="XMC_GPIO_MODE_INPUT_PULL_UP"/>
+                        <Param id="io_function" value="XMC_GPIO_INPUT"/>
                         <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_LOW"/>
                         <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
                         <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_NONE"/>
@@ -522,11 +606,89 @@
                         <Param id="s_selo7" value="false"/>
                     </Parameters>
                 </Personality>
+                <Personality template="xmc_spi" version="3.0" instance="_1yRPGn6Y-E">
+                    <Block location="usic[1].ch[1]" locked="true"/>
+                    <Parameters>
+                        <Param id="AlternativeInterrupt" value="false"/>
+                        <Param id="AlternativeInterruptSRSel" value="0"/>
+                        <Param id="BoudRateGeneratorEvent" value="false"/>
+                        <Param id="BusSpeed" value="50.0"/>
+                        <Param id="ClockDividerMode" value="XMC_USIC_CH_BRG_CLOCK_DIVIDER_MODE_NORMAL"/>
+                        <Param id="DX1InputStageMaster" value="DX1None"/>
+                        <Param id="DX2InputStageMaster" value="DX2None"/>
+                        <Param id="DX2TEvent" value="false"/>
+                        <Param id="DataLostEvent" value="false"/>
+                        <Param id="DataShiftDirection" value="XMC_USIC_CH_SHIFT_DIRECTION_MSB_FIRST"/>
+                        <Param id="DesiredDelayClockCycles" value="2"/>
+                        <Param id="DesiredDelayCycles" value="0"/>
+                        <Param id="DeviceType" value="XMC_SPI_CH_BUS_MODE_MASTER"/>
+                        <Param id="EnableDelayCompensation" value="false"/>
+                        <Param id="FrameLength" value="64"/>
+                        <Param id="HwTransferGatingEnabled" value="false"/>
+                        <Param id="HwTransferGatingLogic" value="XMC_USIC_CH_START_TRANSMISION_ON_TDV_DX2S_0"/>
+                        <Param id="HwTransferTriggerEdge" value="XMC_USIC_CH_INPUT_COMBINATION_MODE_RISING_EDGE"/>
+                        <Param id="HwTransferTriggerEnabled" value="false"/>
+                        <Param id="InvertSignalPolarityOfDX1" value="false"/>
+                        <Param id="InvertSignalPolarityOfDX2" value="false"/>
+                        <Param id="InvertSignalPolarityOfOutputSignals" value="false"/>
+                        <Param id="InvertTheSignalPolarityOfSELOxSignals" value="false"/>
+                        <Param id="KeepTheSlaveSelectSignalActive" value="false"/>
+                        <Param id="MSLSEvent" value="false"/>
+                        <Param id="MclkoutOutput" value="MCLKOUTNone"/>
+                        <Param id="OperationMode" value="XMC_SPI_CH_MODE_STANDARD"/>
+                        <Param id="ParityMode" value="XMC_USIC_CH_PARITY_MODE_NONE"/>
+                        <Param id="ProtocolEventSRSel" value="0"/>
+                        <Param id="ProtocolRelatedInterrupt" value="false"/>
+                        <Param id="ProtocolRelatedInterruptSel" value="0"/>
+                        <Param id="ReceiveBufferErrorEvent" value="false"/>
+                        <Param id="ReceiveBufferErrorEventSRSel" value="0"/>
+                        <Param id="ReceiverInterrupt" value="false"/>
+                        <Param id="ReceiverInterruptSRSel" value="0"/>
+                        <Param id="ReceiverStartInterrupt" value="false"/>
+                        <Param id="RxFIFOPointer" value="0"/>
+                        <Param id="RxFIFOSize" value="XMC_USIC_CH_FIFO_DISABLED"/>
+                        <Param id="SclkoutOutputMaster" value="MasterShiftClock"/>
+                        <Param id="SclkoutOutputSlave" value="SCLKOUTNone"/>
+                        <Param id="SelectControl" value="Direct"/>
+                        <Param id="ShiftClockSignalSclkout" value="XMC_SPI_CH_BRG_SHIFT_CLOCK_PASSIVE_LEVEL_0_DELAY_ENABLED"/>
+                        <Param id="ShowSystemRelatedOutputs" value="false"/>
+                        <Param id="StandardReceiveBufferEvent" value="false"/>
+                        <Param id="StandardReceiveBufferEventSRSel" value="0"/>
+                        <Param id="StandardTransmitBufferEvent" value="false"/>
+                        <Param id="StandardTransmitBufferEventSRSel" value="0"/>
+                        <Param id="StartAfterInit" value="true"/>
+                        <Param id="TimeMeasurementEnabled" value="false"/>
+                        <Param id="TransmitBufferErrorEvent" value="false"/>
+                        <Param id="TransmitBufferErrorEventSRSel" value="0"/>
+                        <Param id="TransmitBufferInterrupt" value="false"/>
+                        <Param id="TransmitBufferInterruptSRSel" value="0"/>
+                        <Param id="TransmitShiftInterrupt" value="false"/>
+                        <Param id="TransmitShiftInterruptSRSel" value="0"/>
+                        <Param id="TrigEdgeForDataValidationOnEvent" value="TriggRisingEdge"/>
+                        <Param id="TxFIFOPointer" value="0"/>
+                        <Param id="TxFIFOSize" value="XMC_USIC_CH_FIFO_DISABLED"/>
+                        <Param id="WordLength" value="8"/>
+                        <Param id="configuration" value="auto"/>
+                        <Param id="inFlash" value="true"/>
+                        <Param id="s_selo0" value="false"/>
+                        <Param id="s_selo1" value="false"/>
+                        <Param id="s_selo2" value="false"/>
+                        <Param id="s_selo3" value="false"/>
+                        <Param id="s_selo4" value="false"/>
+                        <Param id="s_selo5" value="false"/>
+                        <Param id="s_selo6" value="false"/>
+                        <Param id="s_selo7" value="false"/>
+                    </Parameters>
+                </Personality>
             </BlockConfig>
             <Netlist>
                 <Net>
                     <Port name="ioss[0].port[0].pin[4].digital_in[0]"/>
                     <Port name="usic[1].ch[0].dx0[0]"/>
+                </Net>
+                <Net>
+                    <Port name="ioss[0].port[0].pin[10].digital_out[0]"/>
+                    <Port name="usic[1].ch[1].sclkout[0]"/>
                 </Net>
                 <Net>
                     <Port name="ioss[0].port[0].pin[11].digital_out[0]"/>
@@ -540,9 +702,18 @@
                     <Port name="ioss[0].port[1].pin[5].digital_out[0]"/>
                     <Port name="usic[0].ch[0].dout0[0]"/>
                 </Net>
+                <Net>
+                    <Port name="ioss[0].port[3].pin[14].digital_in[0]"/>
+                    <Port name="usic[1].ch[1].dx0[0]"/>
+                </Net>
                 <Mux name="dout0" location="usic[1].ch[0]">
                     <Arm>
                         <Port name="ioss[0].port[0].pin[5].digital_out[0]"/>
+                    </Arm>
+                </Mux>
+                <Mux name="dout0" location="usic[1].ch[1]">
+                    <Arm>
+                        <Port name="ioss[0].port[0].pin[1].digital_out[0]"/>
                     </Arm>
                 </Mux>
             </Netlist>
