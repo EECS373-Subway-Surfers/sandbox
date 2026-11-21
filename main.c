@@ -288,7 +288,7 @@ int main(void)
         // ILI9488_printText(time_elapsed[current_player_index], 270, 155, color565(0,0,0),color565(255,255,255), 5);
 
         /* Display game over screen for 10 seconds before switching to idle top 3 scores */
-        XMC_Delay(10000);
+        XMC_Delay(5000);
 
         /* idle score screen */
         fillScreen(0xFDB8);
@@ -330,9 +330,6 @@ int main(void)
     
     // Configure SysTick to fire every 8 ms (SystemCoreClock is 144 MHz)
     SysTick_Config(SystemCoreClock / 500U); 
-
-    // // Configure controller to digital mode
-    // configure_controller_digital();
 
     while(1){
         if (poll_ready) {
@@ -538,16 +535,6 @@ void read_controller(Controller_State_t *state) {
         state->right = (dpad_byte & (1U << 5)) != 0U;
         state->down  = (dpad_byte & (1U << 6)) != 0U;
         state->left  = (dpad_byte & (1U << 7)) != 0U;
-
-        /* Extra DDR Pad Corner Panels & Menu Buttons
-        state->select   = (dpad_byte & (1U << 0)) != 0U;
-        state->start    = (dpad_byte & (1U << 3)) != 0U;
-
-        state->triangle = (face_byte & (1U << 4)) != 0U;
-        state->circle   = (face_byte & (1U << 5)) != 0U;
-        state->cross    = (face_byte & (1U << 6)) != 0U;
-        state->square   = (face_byte & (1U << 7)) != 0U;
-        */
     }
 }
 

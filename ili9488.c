@@ -772,52 +772,112 @@ uint16_t color565(uint8_t r, uint8_t g, uint8_t b)
 	return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
 }
 
+static void color565_to_rgb888(uint16_t color, uint8_t *r,
+                               uint8_t *g, uint8_t *b)
+{
+    *r = ((color >> 11) & 0x1F) * 255 / 31;
+    *g = ((color >> 5) & 0x3F) * 255 / 63;
+    *b = (color & 0x1F) * 255 / 31;
+}
+
 //11. Text printing functions
 void drawChar(int16_t x, int16_t y, unsigned char c, uint16_t color, uint16_t bg, uint8_t size)
 {
-	if(rotationNum == 1 || rotationNum ==3)
-	{
-		if((x >= width)            || // Clip right
-     (y >= height)           || // Clip bottom
-     ((x + 6 * size - 1) < 0) || // Clip left
-     ((y + 8 * size - 1) < 0))   // Clip top
-    return;
-	}
-	else
-	{
-		if((y >= width)            || // Clip right
-     (x >= height)           || // Clip bottom
-     ((y + 6 * size - 1) < 0) || // Clip left
-     ((x + 8 * size - 1) < 0))   // Clip top
-    return;
-	}
+    if (size == 0) return;
 
+    // Fast path for standard-size characters
+    if (size == 1)
+    {
+        if (x < 0 || y < 0 || x + 6 > width || y + 8 > height)
+            return;
 
-  if(!_cp437 && (c >= 176)) c++; // Handle 'classic' charset behavior
+        if (!_cp437 && c >= 176) c++;
 
-  for (int8_t i=0; i<6; i++ ) {
-    uint8_t line;
-    if (i == 5)
-      line = 0x0;
-    else
-      line = pgm_read_byte(font1+(c*5)+i);
-    for (int8_t j = 0; j<8; j++) {
-      if (line & 0x1) {
-        if (size == 1) // default size
-        	drawPixel(x+i, y+j, color);
-        else {  // big size
-        	fillRect(x+(i*size), y+(j*size), size, size, color);
+        uint8_t buffer[6 * 8 * 3];
+
+        uint8_t fr, fg, fb;
+        uint8_t br, bgc, bb;
+
+        color565_to_rgb888(color, &fr, &fg, &fb);
+        color565_to_rgb888(bg, &br, &bgc, &bb);
+
+        uint8_t columns[6];
+
+        for (int i = 0; i < 5; i++)
+            columns[i] = pgm_read_byte(font1 + c * 5 + i);
+
+        columns[5] = 0;
+
+        uint32_t pos = 0;
+
+        // Build bitmap in row-major order
+        for (int j = 0; j < 8; j++)
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                if (columns[i] & (1U << j))
+                {
+                    buffer[pos++] = fr;
+                    buffer[pos++] = fg;
+                    buffer[pos++] = fb;
+                }
+                else
+                {
+                    buffer[pos++] = br;
+                    buffer[pos++] = bgc;
+                    buffer[pos++] = bb;
+                }
+            }
         }
-      } else if (bg != color) {
-        if (size == 1) // default size
-        	drawPixel(x+i, y+j, bg);
-        else {  // big size
-        	fillRect(x+i*size, y+j*size, size + x+i*size, size+1 + y+j*size, bg);
-        }
-      }
-      line >>= 1;
+
+        // One address window for the entire character
+        setAddrWindow(x, y, x + 5, y + 7);
+
+        DC_DATA();
+        CS_A();
+
+        lcd_transfer_bulk(buffer, sizeof(buffer));
+
+        CS_D();
+
+        return;
     }
-  }
+
+    // Original drawing approach for enlarged characters
+    if (rotationNum == 1 || rotationNum == 3)
+    {
+        if ((x >= width) || (y >= height) ||
+            ((x + 6 * size - 1) < 0) ||
+            ((y + 8 * size - 1) < 0))
+            return;
+    }
+    else
+    {
+        if ((y >= width) || (x >= height) ||
+            ((y + 6 * size - 1) < 0) ||
+            ((x + 8 * size - 1) < 0))
+            return;
+    }
+
+    if (!_cp437 && c >= 176) c++;
+
+    for (int i = 0; i < 6; i++)
+    {
+        uint8_t line = (i == 5) ? 0 :
+                       pgm_read_byte(font1 + c * 5 + i);
+
+        for (int j = 0; j < 8; j++)
+        {
+            if (line & 1)
+                fillRect(x + i * size, y + j * size,
+                         size, size, color);
+            else if (bg != color)
+                fillRect(x + i * size, y + j * size,
+                         size, size, bg);
+
+            line >>= 1;
+        }
+    }
 }
 void ILI9488_printText(char text[], int16_t x, int16_t y, uint16_t color, uint16_t bg, uint8_t size)
 {
