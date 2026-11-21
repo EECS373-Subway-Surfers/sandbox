@@ -149,11 +149,11 @@ uint32_t lcd_transfer_bulk(uint8_t *data, uint32_t size);
 void ILI9488_SendCommand(uint8_t com);
 //2. Write data to LCD
 void ILI9488_SendData(uint8_t data);
-//2.2 Write multiple/DMA
+//2.2 Write multiple
 void ILI9488_SendData_Multi(uint8_t *buff, size_t buff_size);
 void SendByte(uint8_t data);
 void WaitLastData();
-//void ILI9488_Init(SPI_HandleTypeDef *spiLcdHandle, GPIO_TypeDef *csPORT, uint16_t csPIN, GPIO_TypeDef *dcPORT, uint16_t dcPIN, GPIO_TypeDef *resetPORT, uint16_t resetPIN);
+
 void ILI9488_Init();
 void setAddrWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1);
 void setScrollArea(uint16_t topFixedArea, uint16_t bottomFixedArea);

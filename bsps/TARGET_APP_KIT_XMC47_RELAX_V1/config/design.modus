@@ -150,7 +150,7 @@
                         <Param id="io_function" value="XMC_GPIO_HWCTRL"/>
                         <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_LOW"/>
                         <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
-                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_STRONG_MEDIUM_EDGE"/>
+                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_STRONG_SHARP_EDGE"/>
                     </Parameters>
                 </Personality>
                 <Personality template="xmc_pin" version="1.0" instance="jeS32kHCuZs">
@@ -202,7 +202,7 @@
                         <Param id="io_function" value="XMC_GPIO_INPUT_OUTPUT"/>
                         <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_LOW"/>
                         <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
-                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_NONE"/>
+                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_STRONG_SHARP_EDGE"/>
                     </Parameters>
                 </Personality>
                 <Personality template="xmc_pin" version="1.0" instance="3y_Me3etjX4">
@@ -278,7 +278,7 @@
                         <Param id="io_function" value="XMC_GPIO_INPUT_OUTPUT"/>
                         <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_HIGH"/>
                         <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
-                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_NONE"/>
+                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_STRONG_SHARP_EDGE"/>
                     </Parameters>
                 </Personality>
                 <Personality template="xmc_pin" version="1.0" instance="5w_dMbkwR-g">
@@ -294,7 +294,7 @@
                         <Param id="io_function" value="XMC_GPIO_INPUT_OUTPUT"/>
                         <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_HIGH"/>
                         <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
-                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_NONE"/>
+                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_STRONG_SHARP_EDGE"/>
                     </Parameters>
                 </Personality>
                 <Personality template="xmc_pin" version="1.0" instance="SP6khxb2vz8">
@@ -612,7 +612,7 @@
                         <Param id="AlternativeInterrupt" value="false"/>
                         <Param id="AlternativeInterruptSRSel" value="0"/>
                         <Param id="BoudRateGeneratorEvent" value="false"/>
-                        <Param id="BusSpeed" value="50.0"/>
+                        <Param id="BusSpeed" value="9000.0"/>
                         <Param id="ClockDividerMode" value="XMC_USIC_CH_BRG_CLOCK_DIVIDER_MODE_NORMAL"/>
                         <Param id="DX1InputStageMaster" value="DX1None"/>
                         <Param id="DX2InputStageMaster" value="DX2None"/>
@@ -650,7 +650,7 @@
                         <Param id="SclkoutOutputMaster" value="MasterShiftClock"/>
                         <Param id="SclkoutOutputSlave" value="SCLKOUTNone"/>
                         <Param id="SelectControl" value="Direct"/>
-                        <Param id="ShiftClockSignalSclkout" value="XMC_SPI_CH_BRG_SHIFT_CLOCK_PASSIVE_LEVEL_0_DELAY_ENABLED"/>
+                        <Param id="ShiftClockSignalSclkout" value="XMC_SPI_CH_BRG_SHIFT_CLOCK_PASSIVE_LEVEL_0_DELAY_DISABLED"/>
                         <Param id="ShowSystemRelatedOutputs" value="false"/>
                         <Param id="StandardReceiveBufferEvent" value="false"/>
                         <Param id="StandardReceiveBufferEventSRSel" value="0"/>

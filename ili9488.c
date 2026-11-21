@@ -311,13 +311,13 @@ uint32_t lcd_transfer_bulk(uint8_t *data, uint32_t size){
 
         (void)XMC_USIC1_CH1->RBUF;
     }
-    return 0;
+    return (uint32_t)XMC_SPI_CH_GetReceivedData(XMC_USIC1_CH1);;
 }
+
 
 //1. Write Command to LCD
 void ILI9488_SendCommand(uint8_t com)
 {
-	//*(__IO uint8_t *)(0x60000000) = com;
 	uint8_t tmpCmd = com;
 	//Set DC HIGH for COMMAND mode
 	DC_COMMAND();
@@ -367,11 +367,16 @@ void WaitLastData() { }
 //initialization
 void ILI9488_Init()
 {
-	CS_D();
-	RST_A();
-	XMC_Delay(10);
+	CS_D(); //pull chip sel high
+	DC_DATA(); //set d/c pin high
+	RST_D(); //set rst pin high a;; initially to prevent floating
+	XMC_Delay(10); //give time to settle high
+	RST_A(); // hold rst low to pulse it
+	XMC_Delay(20); 
 	RST_D();
-    width=ILI9488_TFTWIDTH;
+	XMC_Delay(120); //the chip ignores spi commands for 120 ms after rst goes high (to stablize)
+    
+	width=ILI9488_TFTWIDTH;
     height=ILI9488_TFTHEIGHT;
     //CS_A();
     ILI9488_SendCommand(0xE0);
@@ -685,6 +690,7 @@ void fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color)
 	if ((y + h - 1) >= height)
 		h = height - y;
 	setAddrWindow(x, y, x + w - 1, y + h - 1);
+	
 	uint8_t r = (color & 0xF800) >> 11;
 	uint8_t g = (color & 0x07E0) >> 5;
 	uint8_t b = color & 0x001F;
@@ -694,23 +700,7 @@ void fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color)
 	b = (b * 255) / 31;
 
 	uint32_t chunk_pixels = 64;
-	// if (n <= 65535){
-	// 	cnt = 1;
-	// 	buf_size = n;
-	// }
     buf_size = chunk_pixels * 3;
-	// else {
-	// 	cnt = n/3;
-	// 	buf_size = 3;
-	// 	uint8_t min_cnt = n/65535+1;
-	// 	for (i=min_cnt; i < n/3; i++){
-	// 		if(n%i == 0){
-	// 			cnt = i;
-	// 			buf_size = n/i;
-	// 			break;
-	// 		}
-	// 	}
-	// }
 	uint8_t frm_buf[buf_size];
 	for (i=0; i < buf_size/3; i++)
 	{
@@ -745,6 +735,7 @@ void setRotation(uint8_t r)
 
 	ILI9488_SendCommand(ILI9488_MADCTL);
 	uint8_t rotation = r % 4; // can't be higher than 3
+	rotationNum = rotation;
 	switch (rotation) {
 	case 0:
 		ILI9488_SendData(MADCTL_MX | MADCTL_BGR);
@@ -786,16 +777,16 @@ void drawChar(int16_t x, int16_t y, unsigned char c, uint16_t color, uint16_t bg
 {
 	if(rotationNum == 1 || rotationNum ==3)
 	{
-		if((x >= ILI9488_TFTWIDTH)            || // Clip right
-     (y >= ILI9488_TFTHEIGHT)           || // Clip bottom
+		if((x >= width)            || // Clip right
+     (y >= height)           || // Clip bottom
      ((x + 6 * size - 1) < 0) || // Clip left
      ((y + 8 * size - 1) < 0))   // Clip top
     return;
 	}
 	else
 	{
-		if((y >= ILI9488_TFTWIDTH)            || // Clip right
-     (x >= ILI9488_TFTHEIGHT)           || // Clip bottom
+		if((y >= width)            || // Clip right
+     (x >= height)           || // Clip bottom
      ((y + 6 * size - 1) < 0) || // Clip left
      ((x + 8 * size - 1) < 0))   // Clip top
     return;
@@ -815,7 +806,7 @@ void drawChar(int16_t x, int16_t y, unsigned char c, uint16_t color, uint16_t bg
         if (size == 1) // default size
         	drawPixel(x+i, y+j, color);
         else {  // big size
-        	fillRect(x+(i*size), y+(j*size), size + x+(i*size), size+1 + y+(j*size), color);
+        	fillRect(x+(i*size), y+(j*size), size, size, color);
         }
       } else if (bg != color) {
         if (size == 1) // default size
@@ -833,7 +824,7 @@ void ILI9488_printText(char text[], int16_t x, int16_t y, uint16_t color, uint16
 	int16_t offset;
 	offset = size*6;
 
-	for(uint16_t i=0; i<40 && text[i]!=NULL; i++)
+	for(uint16_t i=0; text[i]!=NULL; i++)
 	{
 		drawChar(x+(offset*i), y, text[i],color,bg,size);
 	}

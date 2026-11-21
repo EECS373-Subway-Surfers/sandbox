@@ -253,17 +253,51 @@ int main(void)
     cy_retarget_io_init(CYBSP_DEBUG_UART_HW);
 
     /* -------------------------TESTING LCD WORKING---------------------------- */
-    /* since it takes so long to draw/fill screen whatever, if we're testing this alongside subway surfers move to bottom of main so it does it after game has ended */
+    /* f we're testing this alongside subway surfers move to bottom of main so it does it after game has ended */
 
     /* Initialize for LCD */
     ILI9488_Init();
     printf("LCD initialized\n");
+    setRotation(1);
+    //set our background color, we can just do plain white or whatever color
+    fillScreen(0xFDB8);
 
-    //fill screen with one color
-    fillScreen(color565(255, 255, 0));
-    XMC_Delay(100);
-    fillScreen(color565(0, 255, 0));
-    /* TESTING LCD WORKING */
+
+    //data to send to LCD: not sure how we're grabbing this?
+    //but we always have some default text on the screen that won't change
+    char* lcd_title_text = "Subway Surfers!";
+    char* lcd_tiered_text = "Top 3 Scores:";
+    ILI9488_printText(lcd_title_text, 5, 5, color565(0,0,0), 0xFDB8, 5); //"Subway Surfers!" title screen
+
+    /* ------------------- GAME OVER TESTING VARIABLES: can ignore for now -----------------*/
+
+    bool end_game_flag = true; //we would set this false at the beginning of each game
+
+    /* this if would need to be within our while loop so it constantly checks */
+    /* while loop for testing purposes */
+    
+    if(!end_game_flag){
+        printf("Game is still ongoing\n. Using this for testing purposes only");
+    }
+    else { 
+        /*game over visualization*/
+        fillScreen(color565(255,255,255));
+        ILI9488_printText("GAME OVER", 140, 130, color565(0,0,0), color565(255,255,255), 5);
+        ILI9488_printText("Your score was: ", 140, 195, color565(0,0,0),color565(255,255,255), 3);
+
+        // ILI9488_printText(time_elapsed[current_player_index], 270, 155, color565(0,0,0),color565(255,255,255), 5);
+
+        /* Display game over screen for 10 seconds before switching to idle top 3 scores */
+        XMC_Delay(10000);
+
+        /* idle score screen */
+        fillScreen(0xFDB8);
+        ILI9488_printText(lcd_title_text, 5, 5, color565(0,0,0), 0xFDB8, 5);
+        ILI9488_printText(lcd_tiered_text, 5, 65, color565(0,0,0), 0xFDB8, 2);
+    }
+   
+    /* -------------------------end of TESTING LCD WORKING---------------------------- */
+
 
 
     // // Interrupt for clock
