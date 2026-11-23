@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<Configuration app="BACKEND" formatVersion="15" lastSavedWith="Configurator Backend" lastSavedWithVersion="3.80.0" toolsPackage="ModusToolbox 3.8.0" xmlns="http://cypress.com/xsd/cydesignfile_v7">
+<Configuration app="BACKEND" formatVersion="15" lastSavedWith="Configurator Backend" lastSavedWithVersion="3.90.0" toolsPackage="ModusToolbox 3.9.0" xmlns="http://cypress.com/xsd/cydesignfile_v7">
     <Devices>
         <Device mpn="XMC4700-F144x2048">
             <BlockConfig>
@@ -139,6 +139,180 @@
                     <Parameters>
                         <Param id="interrupt_priority" value="63"/>
                         <Param id="sr" value="3"/>
+                    </Parameters>
+                </Personality>
+                <Personality template="xmc_ccu4_global" version="1.0" instance="fwnARI6QLHg">
+                    <Block location="ccu4[2]" locked="true"/>
+                    <Parameters>
+                        <Param id="mc_shadow_tx_function" value="XMC_CCU4_SLICE_MCMS_ACTION_TRANSFER_PR_CR"/>
+                    </Parameters>
+                </Personality>
+                <Personality template="xmc_ccu4" version="2.0" instance="Qbikz8eJuTA">
+                    <Block location="ccu4[2].ch[0]" locked="true"/>
+                    <Parameters>
+                        <Param id="automatic_shadow_transfer_request_on_compare_write" value="false"/>
+                        <Param id="automatic_shadow_transfer_request_on_dither_write" value="false"/>
+                        <Param id="automatic_shadow_transfer_request_on_period_write" value="false"/>
+                        <Param id="automatic_shadow_transfer_request_on_prescaler_write" value="false"/>
+                        <Param id="automatic_shadow_transfer_request_on_psl_write" value="false"/>
+                        <Param id="capture0_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="capture1_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="compare_counting_mode" value="XMC_CCU4_SLICE_TIMER_COUNT_MODE_EA"/>
+                        <Param id="compare_down_event_sr" value="0"/>
+                        <Param id="compare_up_match_event_sr" value="0"/>
+                        <Param id="count_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="direction_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="dither_compare_value" value="0"/>
+                        <Param id="dither_mode" value="XMC_CCU4_DITHER_DISABLED"/>
+                        <Param id="enable_cascade_shadow_transfer" value="false"/>
+                        <Param id="enable_compare_down_event" value="false"/>
+                        <Param id="enable_compare_immediate_update" value="false"/>
+                        <Param id="enable_compare_up_event" value="false"/>
+                        <Param id="enable_dither_immediate_update" value="false"/>
+                        <Param id="enable_extended_capture_mode" value="false"/>
+                        <Param id="enable_external_event0" value="false"/>
+                        <Param id="enable_external_event1" value="false"/>
+                        <Param id="enable_external_event2" value="false"/>
+                        <Param id="enable_mcss_input" value="false"/>
+                        <Param id="enable_modulation_sync_with_pwm" value="false"/>
+                        <Param id="enable_multichannel_control" value="false"/>
+                        <Param id="enable_one_match_event" value="false"/>
+                        <Param id="enable_period_immediate_update" value="false"/>
+                        <Param id="enable_period_match_event" value="false"/>
+                        <Param id="enable_prescaler_immediate_update" value="false"/>
+                        <Param id="enable_psl_immediate_update" value="false"/>
+                        <Param id="enable_same_capture_event" value="false"/>
+                        <Param id="enable_shadow_transfer_on_clear" value="false"/>
+                        <Param id="enable_timer_concatenation" value="false"/>
+                        <Param id="enable_trap_during_initialization" value="false"/>
+                        <Param id="event0_edge_selection" value="XMC_CCU4_SLICE_EVENT_EDGE_SENSITIVITY_NONE"/>
+                        <Param id="event0_level_selection" value="XMC_CCU4_SLICE_EVENT_LEVEL_SENSITIVITY_ACTIVE_HIGH"/>
+                        <Param id="event0_lpf_configuration" value="XMC_CCU4_SLICE_EVENT_FILTER_DISABLED"/>
+                        <Param id="event0_sw_trigger" value="false"/>
+                        <Param id="event1_edge_selection" value="XMC_CCU4_SLICE_EVENT_EDGE_SENSITIVITY_NONE"/>
+                        <Param id="event1_level_selection" value="XMC_CCU4_SLICE_EVENT_LEVEL_SENSITIVITY_ACTIVE_HIGH"/>
+                        <Param id="event1_lpf_configuration" value="XMC_CCU4_SLICE_EVENT_FILTER_DISABLED"/>
+                        <Param id="event1_sw_trigger" value="false"/>
+                        <Param id="event2_edge_selection" value="XMC_CCU4_SLICE_EVENT_EDGE_SENSITIVITY_NONE"/>
+                        <Param id="event2_level_selection" value="XMC_CCU4_SLICE_EVENT_LEVEL_SENSITIVITY_ACTIVE_HIGH"/>
+                        <Param id="event2_lpf_configuration" value="XMC_CCU4_SLICE_EVENT_FILTER_DISABLED"/>
+                        <Param id="event2_sw_trigger" value="false"/>
+                        <Param id="exit_trap_state_mode" value="XMC_CCU4_SLICE_TRAP_EXIT_MODE_AUTOMATIC"/>
+                        <Param id="external_event0_sr" value="0"/>
+                        <Param id="external_event1_sr" value="0"/>
+                        <Param id="external_event2_sr" value="0"/>
+                        <Param id="floating_prescaler_maximum" value="32768"/>
+                        <Param id="gate_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="ignore_full_flag_rules" value="false"/>
+                        <Param id="inFlash" value="true"/>
+                        <Param id="init_start" value="true"/>
+                        <Param id="load_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="max_count_value" value="65535"/>
+                        <Param id="modulation_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="modulation_function_mode" value="XMC_CCU4_SLICE_MODULATION_MODE_CLEAR_ST_OUT"/>
+                        <Param id="one_match_event_sr" value="0"/>
+                        <Param id="operation_mode" value="XMC_CCU4_SLICE_MODE_CAPTURE"/>
+                        <Param id="output_passive_level" value="XMC_CCU4_SLICE_OUTPUT_PASSIVE_LEVEL_LOW"/>
+                        <Param id="override_trigger_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="override_value_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="period_match_event_sr" value="0"/>
+                        <Param id="prescaler_initial_value" value="1"/>
+                        <Param id="prescaler_mode" value="XMC_CCU4_SLICE_PRESCALER_MODE_NORMAL"/>
+                        <Param id="shadow_transfer_mode" value="XMC_CCU4_SLICE_SHADOW_TRANSFER_MODE_IN_PERIOD_MATCH_AND_ONE_MATCH"/>
+                        <Param id="single_shot_mode" value="false"/>
+                        <Param id="start_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="start_function_mode" value="XMC_CCU4_SLICE_START_MODE_TIMER_START"/>
+                        <Param id="stop_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="stop_function_mode" value="XMC_CCU4_SLICE_END_MODE_TIMER_STOP"/>
+                        <Param id="timer_clear_control" value="XMC_CCU4_SLICE_TIMER_CLEAR_MODE_ALWAYS"/>
+                        <Param id="timer_compare_value" value="0"/>
+                        <Param id="timer_initial_value" value="0"/>
+                        <Param id="timer_period_value" value="0"/>
+                        <Param id="trap_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                    </Parameters>
+                </Personality>
+                <Personality template="xmc_ccu4" version="2.0" instance="sXO0jIoJKxQ">
+                    <Block location="ccu4[2].ch[1]" locked="true"/>
+                    <Parameters>
+                        <Param id="automatic_shadow_transfer_request_on_compare_write" value="false"/>
+                        <Param id="automatic_shadow_transfer_request_on_dither_write" value="false"/>
+                        <Param id="automatic_shadow_transfer_request_on_period_write" value="false"/>
+                        <Param id="automatic_shadow_transfer_request_on_prescaler_write" value="false"/>
+                        <Param id="automatic_shadow_transfer_request_on_psl_write" value="false"/>
+                        <Param id="capture0_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="capture1_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="compare_counting_mode" value="XMC_CCU4_SLICE_TIMER_COUNT_MODE_EA"/>
+                        <Param id="compare_down_event_sr" value="0"/>
+                        <Param id="compare_up_match_event_sr" value="0"/>
+                        <Param id="count_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="direction_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="dither_compare_value" value="0"/>
+                        <Param id="dither_mode" value="XMC_CCU4_DITHER_DISABLED"/>
+                        <Param id="enable_cascade_shadow_transfer" value="false"/>
+                        <Param id="enable_compare_down_event" value="false"/>
+                        <Param id="enable_compare_immediate_update" value="false"/>
+                        <Param id="enable_compare_up_event" value="false"/>
+                        <Param id="enable_dither_immediate_update" value="false"/>
+                        <Param id="enable_extended_capture_mode" value="false"/>
+                        <Param id="enable_external_event0" value="false"/>
+                        <Param id="enable_external_event1" value="false"/>
+                        <Param id="enable_external_event2" value="false"/>
+                        <Param id="enable_mcss_input" value="false"/>
+                        <Param id="enable_modulation_sync_with_pwm" value="false"/>
+                        <Param id="enable_multichannel_control" value="false"/>
+                        <Param id="enable_one_match_event" value="false"/>
+                        <Param id="enable_period_immediate_update" value="false"/>
+                        <Param id="enable_period_match_event" value="false"/>
+                        <Param id="enable_prescaler_immediate_update" value="false"/>
+                        <Param id="enable_psl_immediate_update" value="false"/>
+                        <Param id="enable_same_capture_event" value="false"/>
+                        <Param id="enable_shadow_transfer_on_clear" value="false"/>
+                        <Param id="enable_timer_concatenation" value="false"/>
+                        <Param id="enable_trap_during_initialization" value="false"/>
+                        <Param id="event0_edge_selection" value="XMC_CCU4_SLICE_EVENT_EDGE_SENSITIVITY_NONE"/>
+                        <Param id="event0_level_selection" value="XMC_CCU4_SLICE_EVENT_LEVEL_SENSITIVITY_ACTIVE_HIGH"/>
+                        <Param id="event0_lpf_configuration" value="XMC_CCU4_SLICE_EVENT_FILTER_DISABLED"/>
+                        <Param id="event0_sw_trigger" value="false"/>
+                        <Param id="event1_edge_selection" value="XMC_CCU4_SLICE_EVENT_EDGE_SENSITIVITY_NONE"/>
+                        <Param id="event1_level_selection" value="XMC_CCU4_SLICE_EVENT_LEVEL_SENSITIVITY_ACTIVE_HIGH"/>
+                        <Param id="event1_lpf_configuration" value="XMC_CCU4_SLICE_EVENT_FILTER_DISABLED"/>
+                        <Param id="event1_sw_trigger" value="false"/>
+                        <Param id="event2_edge_selection" value="XMC_CCU4_SLICE_EVENT_EDGE_SENSITIVITY_NONE"/>
+                        <Param id="event2_level_selection" value="XMC_CCU4_SLICE_EVENT_LEVEL_SENSITIVITY_ACTIVE_HIGH"/>
+                        <Param id="event2_lpf_configuration" value="XMC_CCU4_SLICE_EVENT_FILTER_DISABLED"/>
+                        <Param id="event2_sw_trigger" value="false"/>
+                        <Param id="exit_trap_state_mode" value="XMC_CCU4_SLICE_TRAP_EXIT_MODE_AUTOMATIC"/>
+                        <Param id="external_event0_sr" value="0"/>
+                        <Param id="external_event1_sr" value="0"/>
+                        <Param id="external_event2_sr" value="0"/>
+                        <Param id="floating_prescaler_maximum" value="32768"/>
+                        <Param id="gate_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="ignore_full_flag_rules" value="false"/>
+                        <Param id="inFlash" value="true"/>
+                        <Param id="init_start" value="true"/>
+                        <Param id="load_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="max_count_value" value="65535"/>
+                        <Param id="modulation_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="modulation_function_mode" value="XMC_CCU4_SLICE_MODULATION_MODE_CLEAR_ST_OUT"/>
+                        <Param id="one_match_event_sr" value="0"/>
+                        <Param id="operation_mode" value="XMC_CCU4_SLICE_MODE_CAPTURE"/>
+                        <Param id="output_passive_level" value="XMC_CCU4_SLICE_OUTPUT_PASSIVE_LEVEL_LOW"/>
+                        <Param id="override_trigger_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="override_value_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="period_match_event_sr" value="0"/>
+                        <Param id="prescaler_initial_value" value="1"/>
+                        <Param id="prescaler_mode" value="XMC_CCU4_SLICE_PRESCALER_MODE_NORMAL"/>
+                        <Param id="shadow_transfer_mode" value="XMC_CCU4_SLICE_SHADOW_TRANSFER_MODE_IN_PERIOD_MATCH_AND_ONE_MATCH"/>
+                        <Param id="single_shot_mode" value="false"/>
+                        <Param id="start_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="start_function_mode" value="XMC_CCU4_SLICE_START_MODE_TIMER_START"/>
+                        <Param id="stop_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
+                        <Param id="stop_function_mode" value="XMC_CCU4_SLICE_END_MODE_TIMER_STOP"/>
+                        <Param id="timer_clear_control" value="XMC_CCU4_SLICE_TIMER_CLEAR_MODE_NEVER"/>
+                        <Param id="timer_compare_value" value="0"/>
+                        <Param id="timer_initial_value" value="0"/>
+                        <Param id="timer_period_value" value="0"/>
+                        <Param id="trap_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
                     </Parameters>
                 </Personality>
                 <Personality template="xmc_pin" version="1.0" instance="J6gHPm3knC4">
