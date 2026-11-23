@@ -11,7 +11,7 @@
 
 /* SPI headers for SysTick polling */
 #include "xmc_spi.h"
-#include "xmc_gpio.h"
+#include "xmc_gpi            o.h"
 
 /* emUSB-Device header file includes */
 #include "USB.h"
@@ -84,15 +84,6 @@ typedef struct {
     bool left;
     bool right;
 
-    // Extra DDR Pad Panels & Menu Buttons (Commented out in parser below)
-    /*
-    bool cross;     // Usually Bottom-Left or Bottom-Right panel
-    bool circle;    // Usually Bottom-Right or Top-Right panel
-    bool square;    // Usually Top-Left panel
-    bool triangle;  // Usually Top-Right panel
-    bool start;
-    bool select;
-    */
 } Controller_State_t;
 
 volatile uint32_t ms_ticks = 0;
@@ -204,7 +195,7 @@ void LCD_setup(void){
     TODO: see if it runs into issues where it stays in one state and tries rewriting over & over again
 */
 // Game_State previous_state = IDLE;
-void display_update(Game_State state, uint32_t game_time, uint32_t top_scores[3]){
+void display_update(Game_State state, uint32_t game_time, uint32_t *top_scores[3]){
     // if(state == previous_state){
     //     return;
     // }
