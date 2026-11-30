@@ -155,6 +155,7 @@ extern "C" {     /* Make sure we have C-declarations in C++ programs */
     static void usbd_hid_init(void);
     static void send_single_key(uint8_t key_index);
     static void usbd_hid_keyboard_task(uint8_t key);
+    static void check_usb_receive(void);
 
 
     // Playstation Polling
@@ -188,9 +189,11 @@ extern "C" {     /* Make sure we have C-declarations in C++ programs */
  *
  */
 static const U8 usb_hid_keyboard_report[] = {
+    /* ================= COLLECTION 1: KEYBOARD (Device -> PC) ================= */
     0x05, 0x01,        /* USAGE_PAGE (Generic Desktop) */
     0x09, 0x06,        /* USAGE (Keyboard) */
     0xA1, 0x01,        /* COLLECTION (Application) */
+    0x85, 0x01,        /*   REPORT_ID (1) */
     
     /* Define the 5 allowed keys (Indices 1 through 5) */
     0x05, 0x07,        /*   USAGE_PAGE (Keyboard/Keypad) */
@@ -200,16 +203,27 @@ static const U8 usb_hid_keyboard_report[] = {
     0x09, 0x51,        /*   USAGE (Keyboard DownArrow)  -> Index 4 */
     0x09, 0x52,        /*   USAGE (Keyboard UpArrow)    -> Index 5 */
     0x09, 0x2C,        /*   USAGE (Keyboard SpaceBar)   -> Index 6 */
-    0x09, 0x04,        /*   USAGE (Keyboard A)   -> Index 7 */
+    0x09, 0x04,        /*   USAGE (Keyboard A)          -> Index 7 */
     
-    
-    /* 1-byte Array field: 0 = No key pressed, 1..5 = Key index */
     0x15, 0x01,        /*   LOGICAL_MINIMUM (1) */
     0x25, 0x07,        /*   LOGICAL_MAXIMUM (7) */
     0x75, 0x08,        /*   REPORT_SIZE (8) - 8 bits (1 byte) */
     0x95, 0x01,        /*   REPORT_COUNT (1) - 1 simultaneous key */
     0x81, 0x00,        /*   INPUT (Data,Ary,Abs) */
+    0xC0,              /* END_COLLECTION */
+
+    /* ================= COLLECTION 2: VENDOR DATA (PC -> Device) ================= */
+    0x06, 0x00, 0xFF,  /* USAGE_PAGE (Vendor Defined 0xFF00) */
+    0x09, 0x01,        /* USAGE (Vendor Usage 1) */
+    0xA1, 0x01,        /* COLLECTION (Application) */
+    0x85, 0x02,        /*   REPORT_ID (2) */
     
+    0x09, 0x02,        /*   USAGE (Vendor Usage 2) */
+    0x15, 0x00,        /*   LOGICAL_MINIMUM (0) */
+    0x26, 0xFF, 0x00,  /*   LOGICAL_MAXIMUM (255) */
+    0x75, 0x08,        /*   REPORT_SIZE (8) - 8 bits (1 byte) */
+    0x95, 0x01,        /*   REPORT_COUNT (1) - 1 byte payload */
+    0x91, 0x02,        /*   OUTPUT (Data,Var,Abs) */
     0xC0               /* END_COLLECTION */
 };
 
@@ -310,7 +324,7 @@ int main(void)
 
     //     /* Display game over screen for 10 seconds before switching to idle top 3 scores */
     //     XMC_Delay(5000);
-
+ 
     //     /* idle score screen */
     //     fillScreen(0xFDB8);
     //     ILI9488_printText(lcd_title_text, 5, 5, color565(0,0,0), 0xFDB8, 5);
@@ -385,6 +399,7 @@ int main(void)
             display_update(game_time, top_scores);
             timer = 0;
             game_time++;
+            check_usb_receive();
         }
         if (poll_ready && game_state == RUNNING) {
             poll_ready = false;
@@ -401,8 +416,8 @@ int main(void)
             }
             if (current_state.down) {
                 printf("\nDOWN\n\n");
-                usbd_hid_keyboard_task(KEY_DOWN);
-             }
+                usbd_hid_keyboard_task(KEY_DOWN); 
+             } 
             if (current_state.left) {
                 printf("\nLEFT\n\n");
                 usbd_hid_keyboard_task(KEY_LEFT);
@@ -418,6 +433,9 @@ int main(void)
                 display_update(0, top_scores);
                 current_state.circle = false;
             }
+        }
+        if (game_state == GAME_OVER) {
+            printf("\nGAME OVER\n\n");
         }
     }
 }
@@ -461,11 +479,27 @@ static void usbd_hid_init(void)
     {
       __NOP();       /* No operation */
     }
+}
+
+static void check_usb_receive(void)
+{
+    /* Buffer must be at least max packet size (64 bytes) so USB packets don't overflow */
+    static uint8_t rx_buf[64];
+
+    /* Poll EPOut directly with a short 5ms timeout (returns bytes read, or 0 if none) */
+    int num_bytes = USBD_HID_Read(hid_instance_handle, rx_buf, sizeof(rx_buf), 5);
+  
+    if (num_bytes >= 2 && rx_buf[0] == 0x02) {  /* Report ID 2 = Vendor Data */
+        if (rx_buf[1] == 'G') {                 /* 'G' (0x47) = Game Over */
+             game_state = GAME_OVER;
+            printf("Game Over received from PC!\r\n");
+        }
+    }
 }  
 
 static void send_single_key(uint8_t key_index)
-{
-    uint8_t report = key_index;
+   { 
+    uint8_t report[2] = {0x01, key_index};
 
 
     int8_t check_write = 0;
@@ -506,7 +540,7 @@ static void send_single_key(uint8_t key_index)
     //     printf("Failed to write\n\n");
     // }
     /* 2. Send Key Up (0 = no keys asserted) */
-    report = KEY_NONE;
+    report[1] = KEY_NONE;
     check_write2 = USBD_HID_Write(hid_instance_handle, &report, sizeof(report), 0);
 
     // if(INPUT_REPORT_SIZE == check_write2)
