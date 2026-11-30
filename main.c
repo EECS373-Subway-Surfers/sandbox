@@ -120,6 +120,7 @@ typedef struct {
     bool down;
     bool left;
     bool right;
+    bool circle;
 } Controller_State_t;
 
 // Game_State
@@ -135,8 +136,9 @@ static Game_State previous_state = -1;
 Game_State game_state = IDLE;
 uint32_t top_scores[3] = {0, 0, 0};
 
-volatile uint32_t ms2_ticks = 0;
+volatile uint32_t timer = 0;
 volatile bool poll_ready = false;
+volatile bool  button_pressed = false;
 
 // controller states
 Controller_State_t current_state = {0};
@@ -215,11 +217,21 @@ static const U8 usb_hid_keyboard_report[] = {
 // SysTick Interrupt Handler (Fires every 1 ms)
 // ============================================================================
 void SysTick_Handler(void) {
-    ms2_ticks++;
+    if(game_state == RUNNING) {
+        timer++;
+    }
     // Trigger a controller poll every 2 ms (500 Hz)
     poll_ready = true;
 }
 
+// ============================================================================
+// ERU Interrupt Handler (Fires when button is pressed)
+// ============================================================================
+void ERU0_1_IRQHandler(void) {
+    printf("\nbutton pressed!\n\n");
+    button_pressed = true;
+    NVIC_ClearPendingIRQ(ERU0_1_IRQn);
+}
 
 /***********************************************************************************
  * Function Name: main
@@ -232,13 +244,13 @@ void SysTick_Handler(void) {
  * 
  * Parameters:
  *  void
- *
+ *  
  * Return:
  *  int
  *
  **********************************************************************************/
 int main(void)
-{
+  {
     cy_rslt_t result;
 
     /* Initialize the device and board peripherals */
@@ -253,6 +265,10 @@ int main(void)
 
     /* Enable global interrupts */
     __enable_irq();
+    /* Enable button IRQ interrupts */
+    // NVIC_ClearPendingIRQ(ERU0_1_IRQn);
+    NVIC_SetPriority(ERU0_1_IRQn, 3);
+    NVIC_EnableIRQ(ERU0_1_IRQn);
 
     /* Initialize printf retarget */
     cy_retarget_io_init(CYBSP_DEBUG_UART_HW);
@@ -276,30 +292,29 @@ int main(void)
 
     /* ------------------- GAME OVER TESTING VARIABLES: can ignore for now -----------------*/
 
-    bool end_game_flag = true; //we would set this false at the beginning of each game
+    bool end_game_flag = false; //we would set this false at the beginning of each game
 
     /* this if would need to be within our while loop so it constantly checks */
     /* while loop for testing purposes */
     
-    if(!end_game_flag){
-        printf("Game is still ongoing\n. Using this for testing purposes only");
-    }
-    else { 
-        /*game over visualization*/
-        fillScreen(color565(255,255,255));
-        ILI9488_printText("GAME OVER", 140, 130, color565(0,0,0), color565(255,255,255), 5);
-        ILI9488_printText("Your score was: ", 140, 195, color565(0,0,0),color565(255,255,255), 3);
+    // if(!end_game_flag){
+    //     printf("Game is still ongoing\n. Using this for testing purposes only");
+    // }
+    // else { 
+    //     /*game over visualization*/
+    //     fillScreen(color565(255,255,255));
+    //     ILI9488_printText("GAME OVER", 140, 130, color565(0,0,0), color565(255,255,255), 5);
+    //     ILI9488_printText("Your score was: ", 140, 195, color565(0,0,0),color565(255,255,255), 3);
 
-        // ILI9488_printText(time_elapsed[current_player_index], 270, 155, color565(0,0,0),color565(255,255,255), 5);
+    //     // ILI9488_printText(time_elapsed[current_player_index], 270, 155, color565(0,0,0),color565(255,255,255), 5);
 
-        /* Display game over screen for 10 seconds before switching to idle top 3 scores */
-        XMC_Delay(5000);
+    //     /* Display game over screen for 10 seconds before switching to idle top 3 scores */
+    //     XMC_Delay(5000);
 
-        /* idle score screen */
-        fillScreen(0xFDB8);
-        ILI9488_printText(lcd_title_text, 5, 5, color565(0,0,0), 0xFDB8, 5);
-        ILI9488_printText(lcd_tiered_text, 5, 65, color565(0,0,0), 0xFDB8, 2);
-    }
+    //     /* idle score screen */
+    //     fillScreen(0xFDB8);
+    //     ILI9488_printText(lcd_title_text, 5, 5, color565(0,0,0), 0xFDB8, 5);
+    // }
    
     /* -------------------------end of TESTING LCD WORKING---------------------------- */
 
@@ -334,29 +349,41 @@ int main(void)
     printf("\nAPP_LOG: USB device stack started\n\n");
     
     // Configure SysTick to fire every 8 ms (SystemCoreClock is 144 MHz)
-    SysTick_Config(SystemCoreClock / 500U); 
+    SysTick_Config(SystemCoreClock / 1000U); 
     uint32_t game_time = 0;
+    bool idle_displayed = false;
+
     while(1){
-        bool idle_displayed = false;
         // update display first time in idle state
         if(game_state == IDLE && idle_displayed == false) {
             display_update(0, top_scores);
             idle_displayed = true;
         }
-        // TODO: change to interrupt that switch
-        // if(interrupt on button press){
+        // Handle button presses for each state
+        if(button_pressed){
             if(game_state == IDLE) {
                 // enter calibrating mode:
                 game_state = CALIBRATE;
                 display_update(0, top_scores);
                 game_state = RUNNING;
+                printf("\nSPACE\n\n");
+                usbd_hid_keyboard_task(KEY_SPACE);
             }
-  
-        // }
-        if (game_state == RUNNING && ms2_ticks >= 1000) {
+            else if(game_state == RUNNING) {
+                printf("\nSPACE\n\n");
+                usbd_hid_keyboard_task(KEY_SPACE);
+            }
+            else if (game_state == PAUSED) {
+                game_state = RUNNING;
+                printf("\nSPACE\n\n");
+                usbd_hid_keyboard_task(KEY_SPACE);
+            }
+            button_pressed = false;
+        }
+        if (game_state == RUNNING && timer >= 960) {
             printf("DISPLAY UPDATE\n\n");
             display_update(game_time, top_scores);
-            ms2_ticks = 0;
+            timer = 0;
             game_time++;
         }
         if (poll_ready && game_state == RUNNING) {
@@ -383,6 +410,13 @@ int main(void)
             if (current_state.right) {
                 printf("\nRIGHT\n\n");
                 usbd_hid_keyboard_task(KEY_RIGHT);
+            }
+            if (current_state.circle) {
+                printf("\nPAUSE\n\n");
+                usbd_hid_keyboard_task(KEY_ESC);
+                game_state = PAUSED;
+                display_update(0, top_scores);
+                current_state.circle = false;
             }
         }
     }
@@ -532,12 +566,14 @@ void read_controller(Controller_State_t *state) {
 
     if ((rx_data[1] == 0x41) && rx_data[2] == 0x5A) {
         uint8_t dpad_byte = ~rx_data[3];
+        uint8_t face_byte = ~rx_data[4];
         // uint8_t face_byte = ~rx_data[4];
 
         state->up    = (dpad_byte & (1U << 4)) != 0U;
         state->right = (dpad_byte & (1U << 5)) != 0U;
         state->down  = (dpad_byte & (1U << 6)) != 0U;
         state->left  = (dpad_byte & (1U << 7)) != 0U;
+        state->circle= (face_byte & (1U << 5)) != 0U;
     }
 }
 
