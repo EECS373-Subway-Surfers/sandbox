@@ -361,7 +361,7 @@ int main(void)
             }
             button_pressed = false;
         }
-
+        // LCD timer while game is running
         if (current_game_state == RUNNING && lcd_timer >= 960) {
             printf("UPDATING DISPLAY\n\n");
             update_display(game_time, top_scores);
@@ -379,29 +379,30 @@ int main(void)
             printf("Read controller\n\n");
 
             // Detect newly pressed arrows (Rising Edge)
-            if (current_controller_state.up) {
+            if (current_controller_state.up && !previous_controller_state.up) {
                 printf("\nUP\n\n");
                 usbd_hid_keyboard_task(KEY_UP);
             }
-            if (current_controller_state.down) {
+            if (current_controller_state.down && !previous_controller_state.down) {
                 printf("\nDOWN\n\n");
                 usbd_hid_keyboard_task(KEY_DOWN);
              }
-            if (current_controller_state.left) {
+            if (current_controller_state.left && !previous_controller_state.left) {
                 printf("\nLEFT\n\n");
                 usbd_hid_keyboard_task(KEY_LEFT);
             }
-            if (current_controller_state.right) {
+            if (current_controller_state.right && !previous_controller_state.right) {
                 printf("\nRIGHT\n\n");
                 usbd_hid_keyboard_task(KEY_RIGHT);
             }
-            if (current_controller_state.circle) {
+            if (current_controller_state.circle && !previous_controller_state.circle) {
                 printf("\nPAUSE\n\n");
                 usbd_hid_keyboard_task(KEY_ESC);
                 current_game_state = PAUSED;
                 update_display(0, top_scores);
                 current_controller_state.circle = false;
             }
+            previous_controller_state = current_controller_state;
         }
     }
 }
@@ -573,6 +574,8 @@ void update_display(uint32_t game_time, uint32_t *top_scores){
         else {
             ILI9488_printText(". . . Calibrating . . .", 150, 130, color565(255,0,0), color565(255,255,255), 5);
         }
+        printf("\nSTART GAME\n\n");
+        usbd_hid_keyboard_task(KEY_SPACE);
     } 
     /* GAME IN PROGRESS */
     else if(current_game_state == RUNNING){

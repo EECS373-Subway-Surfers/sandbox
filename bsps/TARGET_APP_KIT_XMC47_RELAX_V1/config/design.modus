@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<Configuration app="BACKEND" formatVersion="15" lastSavedWith="Configurator Backend" lastSavedWithVersion="3.90.0" toolsPackage="ModusToolbox 3.9.0" xmlns="http://cypress.com/xsd/cydesignfile_v7">
+<Configuration app="BACKEND" formatVersion="15" lastSavedWith="Configurator Backend" lastSavedWithVersion="3.80.0" toolsPackage="ModusToolbox 3.8.0" xmlns="http://cypress.com/xsd/cydesignfile_v7">
     <Devices>
         <Device mpn="XMC4700-F144x2048">
             <BlockConfig>
@@ -315,6 +315,29 @@
                         <Param id="trap_function" value="XMC_CCU4_SLICE_EVENT_NONE"/>
                     </Parameters>
                 </Personality>
+                <Personality template="xmc_eru-ers" version="1.0" instance="8LsskZqb9zk">
+                    <Block location="eru[0].ers[2]" locked="true"/>
+                    <Parameters>
+                        <Param id="eru_detector_select_source" value="B"/>
+                        <Param id="eru_enable_input_b" value=""/>
+                    </Parameters>
+                </Personality>
+                <Personality template="xmc_eru-etl" version="1.0" instance="HRZzAv2_jms">
+                    <Block location="eru[0].etl[2]" locked="true"/>
+                    <Parameters>
+                        <Param id="eru_edge_detector" value="XMC_ERU_ETL_EDGE_DETECTION_FALLING"/>
+                        <Param id="eru_enable_status_flag_autoclear" value="false"/>
+                        <Param id="in_flash" value="true"/>
+                    </Parameters>
+                </Personality>
+                <Personality template="xmc_eru-ogu" version="1.0" instance="4iwIuoL6WWs">
+                    <Block location="eru[0].ogu[1]" locked="true"/>
+                    <Parameters>
+                        <Param id="eru_generate_service_request" value="XMC_ERU_OGU_SERVICE_REQUEST_ON_TRIGGER"/>
+                        <Param id="eru_pattern_detection" value="true"/>
+                        <Param id="in_flash" value="true"/>
+                    </Parameters>
+                </Personality>
                 <Personality template="xmc_pin" version="1.0" instance="J6gHPm3knC4">
                     <Block location="ioss[0].port[0].pin[1]" locked="true"/>
                     <Parameters>
@@ -386,6 +409,18 @@
                         <Param id="input_hysteresis" value="XMC_GPIO_INPUT_HYSTERESIS_STANDARD"/>
                         <Param id="input_mode" value="XMC_GPIO_MODE_INPUT_TRISTATE"/>
                         <Param id="io_function" value="XMC_GPIO_INPUT_OUTPUT"/>
+                        <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_LOW"/>
+                        <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
+                        <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_NONE"/>
+                    </Parameters>
+                </Personality>
+                <Personality template="xmc_pin" version="1.0" instance="ZouYesDcrFI">
+                    <Block location="ioss[0].port[0].pin[12]" locked="true"/>
+                    <Parameters>
+                        <Param id="inFlash" value="true"/>
+                        <Param id="input_hysteresis" value="XMC_GPIO_INPUT_HYSTERESIS_STANDARD"/>
+                        <Param id="input_mode" value="XMC_GPIO_MODE_INPUT_PULL_UP"/>
+                        <Param id="io_function" value="XMC_GPIO_INPUT"/>
                         <Param id="output_level" value="XMC_GPIO_OUTPUT_LEVEL_LOW"/>
                         <Param id="output_mode" value="XMC_GPIO_MODE_OUTPUT_PUSH_PULL"/>
                         <Param id="output_strength" value="XMC_GPIO_OUTPUT_STRENGTH_NONE"/>
@@ -856,6 +891,18 @@
                 </Personality>
             </BlockConfig>
             <Netlist>
+                <Net>
+                    <Port name="eru[0].ers[2].ersb[0]"/>
+                    <Port name="ioss[0].port[0].pin[12].digital_in[0]"/>
+                </Net>
+                <Net>
+                    <Port name="eru[0].ers[2].erso[0]"/>
+                    <Port name="eru[0].etl[2].erso[0]"/>
+                </Net>
+                <Net>
+                    <Port name="eru[0].etl[2].tr1[0]"/>
+                    <Port name="eru[0].ogu[1].tr2[0]"/>
+                </Net>
                 <Net>
                     <Port name="ioss[0].port[0].pin[4].digital_in[0]"/>
                     <Port name="usic[1].ch[0].dx0[0]"/>
