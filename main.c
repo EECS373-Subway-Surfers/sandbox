@@ -139,6 +139,7 @@ volatile uint32_t lcd_timer = 0;
 volatile bool poll_ready = false;
 volatile bool  button_pressed = false;
 volatile bool is_calibrated = false; //TODO: implement w/ToF logic
+volatile uint32_t game_time = 0;
 
 // controller states
 Controller_State_t current_controller_state = {0};
@@ -258,14 +259,14 @@ void ERU0_1_IRQHandler(void) {
  *    3. It startes the HID echo functionality.
  * 
  * Parameters:
- *  void
+ *  void   
  *  
  * Return:
  *  int
  *
  **********************************************************************************/
 int main(void)
-  {
+    {
     cy_rslt_t result;
 
     /* Initialize the device and board peripherals */
@@ -326,15 +327,10 @@ int main(void)
     // Configure SysTick to fire every 1 ms (SystemCoreClock is 144 MHz)
     SysTick_Config(SystemCoreClock / 1000U); 
 
-    /* initialize game set-up */
-    uint32_t game_time = 0;
-    bool idle_displayed = false;
-
     while(1){
         // update display for the first time in idle state
-        if(current_game_state == IDLE && idle_displayed == false) {
+        if(current_game_state == IDLE) {
             update_display(0, top_scores);
-            idle_displayed = true;
         }
         // Handle button presses for each game state
         if(button_pressed){
@@ -362,21 +358,21 @@ int main(void)
             button_pressed = false;
         }
         // LCD timer while game is running
-        if (current_game_state == RUNNING && lcd_timer >= 960) {
+            if (current_game_state == RUNNING && lcd_timer >= 960) {
             printf("UPDATING DISPLAY\n\n");
+            check_usb_receive();
             update_display(game_time, top_scores);
             lcd_timer = 0; //counts ~1s
             game_time++;
-            check_usb_receive();
         }
         if (poll_ready && current_game_state == RUNNING) {
             poll_ready = false;
 
-            printf("poll ready\n\n");
+            // printf("poll ready\n\n");
             //TODO: add back in edge detection for arrow presses
             //previous_controller_state = current_controller_state;
             read_controller(&current_controller_state);
-            printf("Read controller\n\n");
+            // printf("Read controller\n\n");
 
             // Detect newly pressed arrows (Rising Edge)
             if (current_controller_state.up && !previous_controller_state.up) {
@@ -466,7 +462,9 @@ static void check_usb_receive(void)
 
 static void send_single_key(uint8_t key_index)
 {
-    uint8_t report = key_index;
+    uint8_t report[2];
+    report[0] = 0x01;
+    report[1] = key_index;
     int8_t check_write = 0;
     int8_t check_write2 = 0;
 
@@ -478,7 +476,7 @@ static void send_single_key(uint8_t key_index)
     /* 1. Send Key Down */
     check_write = USBD_HID_Write(hid_instance_handle, &report, sizeof(report), 0);
     /* 2. Send Key Up (0 = no keys asserted) */
-    report = KEY_NONE;
+    report[1] = KEY_NONE;
     check_write2 = USBD_HID_Write(hid_instance_handle, &report, sizeof(report), 0);
 }
 
@@ -531,17 +529,17 @@ void read_controller(Controller_State_t *state) {
 /* update_display: */
 /* updates the LCD display depending on the current */
 /* game state so user can keep track of game progress and status */
-void update_display(uint32_t game_time, uint32_t *top_scores){
+void update_display(uint32_t time, uint32_t *top_scores){
     /* check if the game state has changed */
     bool state_changed = (current_game_state != previous_game_state);
     previous_game_state = current_game_state;
 
     /* GAME IDLE */
-    if(current_game_state == IDLE){
+    if(current_game_state == IDLE && state_changed){
         /* idle score screen */
-        fillScreen(color565(200, 255, 255));
-        ILI9488_printText("Subway Surfers!", 5, 5, color565(0,0,0), 0xFDB8, 5);
-        ILI9488_printText("Top 3 Scores:", 5, 65, color565(0,0,0), 0xFDB8, 2);
+        fillScreen(color565(255, 255, 255));
+        ILI9488_printText("Subway Surfers!", 5, 5, color565(0,0,0), color565(255, 255, 255), 5);
+        ILI9488_printText("Top 3 Scores:", 5, 65, color565(0,0,0), color565(255, 255, 255), 2);
         for(int i = 0; i < 3; i++){
             char line_buffer[24];
             // char score[24]; //TODO: what is this being used for?
@@ -572,7 +570,7 @@ void update_display(uint32_t game_time, uint32_t *top_scores){
             ILI9488_printText("GAME START!", 150, 130, color565(255,0,0), color565(255,255,255), 5);
         }
         else {
-            ILI9488_printText(". . . Calibrating . . .", 150, 130, color565(255,0,0), color565(255,255,255), 5);
+            ILI9488_printText("Calibrating...", 100, 130, color565(255,0,0), color565(255,255,255), 5);
         }
         printf("\nSTART GAME\n\n");
         usbd_hid_keyboard_task(KEY_SPACE);
@@ -582,22 +580,20 @@ void update_display(uint32_t game_time, uint32_t *top_scores){
         // 1. Draw static elements ONCE when first entering RUNNING
         if (state_changed) {
             fillScreen(color565(255, 255, 255));
-            ILI9488_printText(". . . GAME IN PROGRESS . . .", 80, 90, color565(200, 0, 200), color565(255, 255, 255), 4);
+            ILI9488_printText("...GAME IN PROGRESS...", 10, 90, color565(200, 0, 200), color565(255, 255, 255), 4);
         }
         // 2. Continuously update the time on every call of the function
         char time_buffer[24];
-        snprintf(time_buffer, sizeof(time_buffer), "Time: %lu   ", (unsigned long)game_time);
+        snprintf(time_buffer, sizeof(time_buffer), "Time: %lu   ", (unsigned long)time);
         
         // Passing the white background color (0xFFFF) overwrites previous characters cleanly
-        ILI9488_printText(time_buffer, 80, 150, color565(0, 0, 0), color565(255, 255, 255), 3);
+        ILI9488_printText(time_buffer, 120, 150, color565(0, 0, 0), color565(255, 255, 255), 3);
     }
     /* GAME PAUSED */
-    else if(current_game_state == PAUSED){
+    else if(current_game_state == PAUSED && state_changed){
         /* Draw static elements once when first entering PAUSED */
-        if(state_changed){
-            fillScreen(color565(255,0,0));
-            ILI9488_printText("PAUSED", 130, 130, color565(255,255,255), color565(255,0,0), 5);
-        }
+        fillScreen(color565(255,0,0));
+        ILI9488_printText("PAUSED", 130, 130, color565(255,255,255), color565(255,0,0), 5);
     }
     /* GAME OVER */
     else if(current_game_state == GAME_OVER){
@@ -609,36 +605,43 @@ void update_display(uint32_t game_time, uint32_t *top_scores){
 
             /* Display Score */
             char time_elapsed[16];
-            snprintf(time_elapsed, sizeof(time_elapsed), "%lu", game_time);
+            snprintf(time_elapsed, sizeof(time_elapsed), "%lu", time);
             ILI9488_printText(time_elapsed, 100, 250, color565(0,0,0), color565(255,255,255), 6);
 
             /* Calculating Top Scores Logic */
-            bool high_score = false;
+            bool high_score = false;  
             bool top_three = false;
-            for(int i = 2; i >= 0; i--){
-                if(game_time > top_scores[i]){
-                    top_scores[i] = game_time;
+            for(int i = 0; i < 3; i++){
+                if(time > top_scores[i]){
                     /* new high score has been set */
                     if(i == 0){
                         high_score = true;
-                    }else{
+                        top_scores[2] = top_scores[1];
+                        top_scores[1] = top_scores[0];
+                    }else if (i == 1){
                         top_three = true;
+                        top_scores[2] = top_scores[1];
                     }
+                    top_scores[i] = time;
                     break;
                 }
             }
             
             /* Clear screen to display high score message */
             XMC_Delay(5000);
-            if(top_three){
-                fillScreen(color565(100,50,100));
-                ILI9488_printText("LEADERBOARD", 130, 250, color565(0,0,0),color565(100,50,100), 4);
-            }
             if(high_score){
                 fillScreen(color565(100,50,100));
-                ILI9488_printText("HIGH SCORE!!", 130, 250, color565(0,0,0),color565(100,50,100), 4);
+                ILI9488_printText("HIGH SCORE!!!", 130, 250, color565(0,0,0),color565(100,50,100), 4);
             }
-        }    
+            else if(top_three){
+                fillScreen(color565(100,50,100));
+                ILI9488_printText("LEADERBOARD!", 130, 250, color565(0,0,0),color565(100,50,100), 4);
+            }
+            XMC_Delay(2000);
+
+            current_game_state = IDLE;
+            game_time = 0;
+        }
     } //Game Over
 }
 
