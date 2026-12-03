@@ -292,27 +292,6 @@ Controller_State_t current_controller_state = {0};
 Controller_State_t previous_controller_state = {0};
 
 /* ==================== begin functions sensor code ========================= */
-/* list of sensor functions :
-
-int _write(int file, char *ptr, int len)
-void ERU1_0_IRQHandler(void)
-void ERU1_1_IRQHandler(void)
-static void gesture_irq_init(void)
-static void analyse_frame(const VL53L7CX_ResultsData *res, frame_t *f)
-
-static void cal_reset_accumulators(void)
-static void calibrate_restart(void)
-static float smooth_height(float x)
-static void hist_push(float z)
-static void gesture_update(const frame_t *f)
-static void print_grid(const VL53L7CX_ResultsData *res)
-
-typedef struct {
-    bool  valid;
-    float height_mm;   /* percentile distance of valid zone
-    uint8_t zones;     /* how many zones were valid    
-} frame_t;
-*/
 
 /* ---- Step 1: reduce the frame to a single "height above ground" ------- */
 typedef struct {
@@ -756,7 +735,7 @@ static void gesture_irq_init(void)
  *  int
  *
  **********************************************************************************/
-int main(void) {
+    int main(void) {
     cy_rslt_t result;
 
     /* Initialize the device and board peripherals */
@@ -775,22 +754,26 @@ int main(void) {
     /* Enable push-button IRQ interrupts */
     NVIC_SetPriority(ERU0_1_IRQn, 3);
     NVIC_EnableIRQ(ERU0_1_IRQn);
+    gesture_irq_init();
+
 
     /* Initialize printf retarget */
     cy_retarget_io_init(CYBSP_DEBUG_UART_HW);
 
-    /* -------------------------TESTING LCD WORKING---------------------------- */
-    /* f we're testing this alongside subway surfers move to bottom of main so it does it after game has ended */
+    /* ------------------------ LCD INITIALIZSTION ---------------------------- */
 
     /* Initialize LCD */
     ILI9488_Init();
     printf("LCD initialized\n");
-    setRotation(1);
+    setRotation(3);
     //set our background color, we can just do plain white or whatever color
-    fillScreen(0xFDB8);
-    char* lcd_title_text = "EECS 373: Subway Surfers";
-    ILI9488_printText(lcd_title_text, 10, 185, color565(0,0,0), 0xFDB8, 5); //"Subway Surfers!" title screen
+    fillScreen(0xFFFF);
+    ILI9488_printText("EECS 373:", 5, 5, color565(0,0,0), 0xFFFF, 2); //"Subway Surfers!" title screen
+    ILI9488_printText("Subway Surfers", 30, 130, color565(0,0,0), 0xFFFF, 5);
+
     
+    /* ------------------------ HID INITIALIZSTION ---------------------------- */
+
     /* \x1b[2J\x1b[;H - ANSI ESC sequence for clear screen */
     printf("\x1b[2J\x1b[;H");
 
@@ -818,7 +801,6 @@ int main(void) {
     SysTick_Config(SystemCoreClock / 1000U); 
 
     /* -------------------------SENSOR INITIALIZATION---------------------------- */
-    gesture_irq_init();
 
     uint8_t status, isAlive = 0U, isReady = 0U;
 
@@ -859,6 +841,7 @@ int main(void) {
                 current_game_state = CALIBRATE;
                 update_display(0, top_scores);
                 //TODO: add tof calibration function here?
+                /* currently just calibrate logic does NOT work */
                 current_game_state = RUNNING;
                 printf("\nSPACE: game to begin\n\n");
                 usbd_hid_keyboard_task(KEY_SPACE);
@@ -899,7 +882,6 @@ int main(void) {
             // printf("Read controller\n\n");
 
             read_sensor(isReady);
-
             // Detect newly pressed arrows (Rising Edge)
             if (jump) {
                 jump = false;
@@ -1067,16 +1049,18 @@ void update_display(uint32_t time, uint32_t *top_scores){
         /* idle score screen */
         fillScreen(color565(255, 255, 255));
         ILI9488_printText("Subway Surfers!", 5, 5, color565(0,0,0), color565(255, 255, 255), 5);
-        ILI9488_printText("Top 3 Scores:", 5, 65, color565(0,0,0), color565(255, 255, 255), 2);
+        ILI9488_printText("Top 3 Scores:", 5, 65, color565(0,0,0), color565(255, 255, 255), 4);
+        ILI9488_printText("Press button to play!", 5, 265, color565(0,0,0), color565(255, 255, 255), 3);
+
         for(int i = 0; i < 3; i++){
             char line_buffer[24];
             // char score[24]; //TODO: what is this being used for?
             snprintf(line_buffer, sizeof(line_buffer), "%d. %lu", i + 1, (unsigned long)top_scores[i]);
             
             // Offset y by (i * 25) so each score appears below prev one
-            int y_pos = 85 + (i * 25);
+            int y_pos = 105 + (i * 25);
             
-            ILI9488_printText(line_buffer, 5, y_pos, color565(0,0,0), 0xFDB8, 2);
+            ILI9488_printText(line_buffer, 5, y_pos, color565(0,0,0), 0xFFFF, 3);
         }
     } 
     /* GAME STARTING: CALIBRATING */
@@ -1095,10 +1079,10 @@ void update_display(uint32_t time, uint32_t *top_scores){
             ILI9488_printText("1", 150, 130, color565(255,0,0), color565(255,255,255), 8);
             XMC_Delay(1000);
 
-            ILI9488_printText("GAME START!", 150, 130, color565(255,0,0), color565(255,255,255), 5);
+            ILI9488_printText("GAME START!", 50, 130, color565(255,0,0), color565(255,255,255), 5);
         }
         else {
-            ILI9488_printText("Calibrating...", 100, 130, color565(255,0,0), color565(255,255,255), 5);
+            ILI9488_printText("Calibrating...", 40, 130, color565(255,0,0), color565(255,255,255), 5);
         }
         printf("\nSTART GAME\n\n");
         usbd_hid_keyboard_task(KEY_SPACE);
@@ -1107,34 +1091,33 @@ void update_display(uint32_t time, uint32_t *top_scores){
     else if(current_game_state == RUNNING){
         // 1. Draw static elements ONCE when first entering RUNNING
         if (state_changed) {
-            fillScreen(color565(255, 255, 255));
-            ILI9488_printText("...GAME IN PROGRESS...", 10, 90, color565(200, 0, 200), color565(255, 255, 255), 4);
+            fillScreen(color565(255, 240, 255));
+            ILI9488_printText("..GAME IN PROGRESS..", 5, 90, color565(200, 0, 200), color565(255, 240, 255), 4);
         }
         // 2. Continuously update the time on every call of the function
         char time_buffer[24];
         snprintf(time_buffer, sizeof(time_buffer), "Time: %lu   ", (unsigned long)time);
         
-        // Passing the white background color (0xFFFF) overwrites previous characters cleanly
-        ILI9488_printText(time_buffer, 120, 150, color565(0, 0, 0), color565(255, 255, 255), 3);
+        ILI9488_printText(time_buffer, 120, 150, color565(200, 0, 200), color565(255, 240, 255), 3);
     }
     /* GAME PAUSED */
     else if(current_game_state == PAUSED && state_changed){
         /* Draw static elements once when first entering PAUSED */
         fillScreen(color565(255,0,0));
-        ILI9488_printText("PAUSED", 130, 130, color565(255,255,255), color565(255,0,0), 5);
+        ILI9488_printText("PAUSED", 140, 130, color565(255,255,255), color565(255,0,0), 5);
     }
     /* GAME OVER */
     else if(current_game_state == GAME_OVER){
         if(state_changed){
             /* Announce game over */
-            fillScreen(color565(255,255,255));
-            ILI9488_printText("GAME OVER", 100, 130, color565(0,0,0), color565(255,255,255), 6);
-            ILI9488_printText("Your score was: ", 100, 195, color565(0,0,0),color565(255,255,255), 4);
+            fillScreen(color565(0,0,0));
+            ILI9488_printText("GAME OVER", 60, 130, color565(255,255,255), color565(0,0,0), 6);
+            ILI9488_printText("Your score was: ", 60, 195, color565(255,255,255),color565(0,0,0), 4);
 
             /* Display Score */
             char time_elapsed[16];
             snprintf(time_elapsed, sizeof(time_elapsed), "%lu", time);
-            ILI9488_printText(time_elapsed, 100, 250, color565(0,0,0), color565(255,255,255), 6);
+            ILI9488_printText(time_elapsed, 90, 250, color565(0,0,0), color565(255,255,255), 6);
 
             /* Calculating Top Scores Logic */
             bool high_score = false;  
@@ -1158,12 +1141,12 @@ void update_display(uint32_t time, uint32_t *top_scores){
             /* Clear screen to display high score message */
             XMC_Delay(5000);
             if(high_score){
-                fillScreen(color565(100,50,100));
-                ILI9488_printText("HIGH SCORE!!!", 130, 250, color565(0,0,0),color565(100,50,100), 4);
+                fillScreen(0xFFFF);
+                ILI9488_printText("HIGH SCORE!!!", 130, 250, color565(0,0,0),0xFFFF, 4);
             }
             else if(top_three){
                 fillScreen(color565(100,50,100));
-                ILI9488_printText("LEADERBOARD!", 130, 250, color565(0,0,0),color565(100,50,100), 4);
+                ILI9488_printText("LEADERBOARD!", 130, 250, color565(0,0,0),0xFFFF, 4);
             }
             XMC_Delay(2000);
 
@@ -1173,25 +1156,34 @@ void update_display(uint32_t time, uint32_t *top_scores){
     } //Game Over
 }
 
-void read_sensor(uint8_t isReady) {
-    vl53l7cx_check_data_ready(&dev, &isReady);
+// void read_sensor(uint8_t isReady) {
+//     vl53l7cx_check_data_ready(&dev, &isReady);
 
-    if (isReady) {
-        frame_t f;
+//     if (isReady) {
+//         frame_t f;
 
-        vl53l7cx_get_ranging_data(&dev, &results);
-        analyse_frame(&results, &f);
-        gesture_update(&f);
+//         vl53l7cx_get_ranging_data(&dev, &results);
+//         analyse_frame(&results, &f);
+//         gesture_update(&f);
 
-#if PRINT_GRID
-        print_grid(&results);
-#endif
-#if PRINT_STATUS
-        printf("valid=%u zones=%u h=%d base=%d dev=%d\n",
-                (unsigned)f.valid, (unsigned)f.zones, (int)current_height_mm,
-                (int)current_baseline_mm, (int)current_dev_mm);
-#endif
-    }
+//         #if PRINT_GRID
+//                 print_grid(&results);
+//         #endif
+//         #if PRINT_STATUS
+//                 printf("valid=%u zones=%u h=%d base=%d dev=%d\n",
+//                         (unsigned)f.valid, (unsigned)f.zones, (int)current_height_mm,
+//                         (int)current_baseline_mm, (int)current_dev_mm);
+//         #endif
+//     }
+// }
+void read_sensor(void) {
+    uint8_t ready = 0;
+    vl53l7cx_check_data_ready(&dev, &ready);
+    if (!ready) return;
+    vl53l7cx_get_ranging_data(&dev, &results);
+    if (current_game_state != CALIBRATE && current_game_state != RUNNING) return;
+    frame_t f;
+    analyse_frame(&results, &f);
+    gesture_update(&f);
 }
-
 /* [] END OF FILE */
