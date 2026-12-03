@@ -184,10 +184,12 @@
 #define CROUCH_IRQn             ERU1_1_IRQn
 #define JUMP_IRQ_PRIORITY       10U
 #define CROUCH_IRQ_PRIORITY     10U
+#define SENSOR_POLL_INTERVAL_MS 10U
 
-/* Flags set by the interrupts, cleared by your application code */
+/* Flags set by the interrupts, cleared by application code */
 volatile bool jump   = false;
 volatile bool crouch = false;
+volatile uint32_t sensor_timer = 0;
 
 /* Globals you can watch live in the debugger */
 volatile uint32_t jump_count          = 0;
@@ -409,12 +411,14 @@ static float smooth_height(float x)
 }
 
 
+static uint32_t hist_index = 0U;
+
 static void hist_push(float z)
 {
-    for (uint32_t i = HIST_LEN - 1U; i > 0U; i--) {
-        z_hist[i] = z_hist[i - 1U];
-    }
-    z_hist[0] = z;
+    z_hist[hist_index] = z;
+
+    hist_index = (hist_index + 1U) % HIST_LEN;
+
     if (hist_n < HIST_LEN) {
         hist_n++;
     }
@@ -521,10 +525,13 @@ static void gesture_update(const frame_t *f)
 
     /* ---- jump: rise from the dip (lowest point in the window) ---- */
     if (jump_armed && (cooldown == 0U) && (hist_n >= HIST_LEN)) {
-        float lo = z_hist[1];                  /* lowest point BEFORE this frame */
-        for (uint32_t i = 2U; i < HIST_LEN; i++) {
-            if (z_hist[i] < lo) {
-                lo = z_hist[i];
+        float lo = z_hist[hist_index]; /*lowest point before this frame*/
+
+        for (uint32_t i = 1U; i < HIST_LEN; i++) {
+            float value = z_hist[(hist_index + i) % HIST_LEN];
+
+            if (value < lo) {
+                lo = value;
             }
         }
 
@@ -605,7 +612,7 @@ extern "C" {     /* Make sure we have C-declarations in C++ programs */
     static void hist_push(float z);
     static void gesture_update(const frame_t *f);
     static void print_grid(const VL53L7CX_ResultsData *res);
-    void read_sensor(uint8_t isReady);
+    void read_sensor(void);
 
 
 #ifdef __cplusplus
@@ -678,6 +685,7 @@ void SysTick_Handler(void) {
     /* Only keep track of in-game duration */
     if(current_game_state == RUNNING) {
         lcd_timer++;
+        sensor_timer++;
     }
     // Trigger a controller poll every 1 ms (1000 Hz)
     poll_ready = true;
@@ -802,7 +810,8 @@ static void gesture_irq_init(void)
 
     /* -------------------------SENSOR INITIALIZATION---------------------------- */
 
-    uint8_t status, isAlive = 0U, isReady = 0U;
+    uint8_t status, isAlive = 0U;
+    // uint8_t isReady = 0U;
 
     dev.platform.address = 0x52;
 
@@ -881,7 +890,10 @@ static void gesture_irq_init(void)
             read_controller(&current_controller_state);
             // printf("Read controller\n\n");
 
-            read_sensor(isReady);
+            if (sensor_timer >= SENSOR_POLL_INTERVAL_MS) {
+                read_sensor();
+                sensor_timer = 0;
+            }
             // Detect newly pressed arrows (Rising Edge)
             if (jump) {
                 jump = false;
@@ -1046,7 +1058,7 @@ void update_display(uint32_t time, uint32_t *top_scores){
 
     /* GAME IDLE */
     if(current_game_state == IDLE && state_changed){
-        /* idle score screen */
+        /* idle score screen  */
         fillScreen(color565(255, 255, 255));
         ILI9488_printText("Subway Surfers!", 5, 5, color565(0,0,0), color565(255, 255, 255), 5);
         ILI9488_printText("Top 3 Scores:", 5, 65, color565(0,0,0), color565(255, 255, 255), 4);
@@ -1176,7 +1188,7 @@ void update_display(uint32_t time, uint32_t *top_scores){
 //         #endif
 //     }
 // }
-void read_sensor(void) {
+void read_sensor() {
     uint8_t ready = 0;
     vl53l7cx_check_data_ready(&dev, &ready);
     if (!ready) return;
