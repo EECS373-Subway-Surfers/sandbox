@@ -29,14 +29,14 @@ static uint8_t _vl53l7cx_poll_for_answer(
 		uint8_t					expected_value)
 {
 	uint8_t status = VL53L7CX_STATUS_OK;
-	uint8_t timeout = 0;
+	uint16_t timeout = 0;
 
 	do {
 		status |= VL53L7CX_RdMulti(&(p_dev->platform), address,
 				p_dev->temp_buffer, size);
 		status |= VL53L7CX_WaitMs(&(p_dev->platform), 10);
 
-		if(timeout >= (uint8_t)200)	/* 2s timeout */
+		if(timeout >= (uint16_t)200)	/* 2s timeout */
 		{
 			status |= (uint8_t)VL53L7CX_STATUS_TIMEOUT_ERROR;
 			break;

@@ -92,7 +92,7 @@
 /* ---- Which zones count ------------------------------------------------- */
 #define MIN_DIST_MM         150   /* ignore readings closer than this           */
 #define MAX_DIST_MM         2500  /* ignore readings farther than this          */
-#define MIN_VALID_ZONES     10    /* need at least this many good zones in a
+#define MIN_VALID_ZONES     (ZONES * 3U) / 8U    /* need at least this many good zones in a
                                      frame or frame is skipped. Lower it if
                                      you get lots of "no ground" on dark floors */
 
@@ -612,7 +612,7 @@ extern "C" {     /* Make sure we have C-declarations in C++ programs */
     static void hist_push(float z);
     static void gesture_update(const frame_t *f);
     static void print_grid(const VL53L7CX_ResultsData *res);
-    void read_sensor(void);
+    void read_sensor(uint8_t isReady);
 
 
 #ifdef __cplusplus
@@ -726,7 +726,6 @@ static void gesture_irq_init(void)
     NVIC_EnableIRQ(CROUCH_IRQn);
 }
 
-
 /***********************************************************************************
  * Function Name: main
  ***********************************************************************************
@@ -743,11 +742,11 @@ static void gesture_irq_init(void)
  *  int
  *
  **********************************************************************************/
-    int main(void) {
+int main(void) {
     cy_rslt_t result;
 
     /* Initialize the device and board peripherals */
-    result = cybsp_init() ;
+       result = cybsp_init() ;
     if (result != CY_RSLT_SUCCESS)
     {
         CY_ASSERT(0);
@@ -767,6 +766,48 @@ static void gesture_irq_init(void)
 
     /* Initialize printf retarget */
     cy_retarget_io_init(CYBSP_DEBUG_UART_HW);
+
+    /* -------------------------SENSOR INITIALIZATION---------------------------- */
+
+    uint8_t status, isAlive = 0U;
+    uint8_t isReady = 0U;
+
+    dev.platform.address = 0x52;
+
+    status = vl53l7cx_is_alive(&dev, &isAlive);
+    if (!isAlive || status != VL53L7CX_STATUS_OK) {
+        printf("VL53L7CX not found (status %u)\n", status);
+        while (1);
+    }
+
+    printf("Sensor is alive\n\n");
+
+    status = vl53l7cx_init(&dev);
+    if (status != VL53L7CX_STATUS_OK) {
+        printf("VL53L7CX init failed: %u\n", status);
+        while (1);
+    }
+
+    printf("Sensor Initialized\n\n");
+
+    /* resolution must be set BEFORE the ranging frequency */
+    status = vl53l7cx_set_resolution(&dev, GRID_RES);
+    printf("set_resolution: %u\n", status);
+    status = vl53l7cx_set_ranging_frequency_hz(&dev, RANGING_HZ);
+    printf("set_freq: %u\n", status);
+    status = vl53l7cx_start_ranging(&dev);
+    printf("start_ranging: %u\n", status);
+
+    /* wait up to ~1 s for the very first frame */
+    uint8_t rdy = 0U;
+    uint32_t tries = 0U;
+    while (!rdy && (tries < 1000U)) {
+        status = vl53l7cx_check_data_ready(&dev, &rdy);
+        tries++;
+        XMC_Delay(1);
+    }
+    printf("first frame: %s (check status %u, tries %lu)\n",
+        rdy ? "READY" : "NOT READY", status, (unsigned long)tries);
 
     /* ------------------------ LCD INITIALIZSTION ---------------------------- */
 
@@ -808,33 +849,7 @@ static void gesture_irq_init(void)
     // Configure SysTick to fire every 1 ms (SystemCoreClock is 144 MHz)
     SysTick_Config(SystemCoreClock / 1000U); 
 
-    /* -------------------------SENSOR INITIALIZATION---------------------------- */
 
-    uint8_t status, isAlive = 0U;
-    // uint8_t isReady = 0U;
-
-    dev.platform.address = 0x52;
-
-    status = vl53l7cx_is_alive(&dev, &isAlive);
-    if (!isAlive || status != VL53L7CX_STATUS_OK) {
-        printf("VL53L7CX not found (status %u)\n", status);
-        while (1);
-    }
-
-    printf("Sensor is alive\n\n");
-
-    status = vl53l7cx_init(&dev);
-    if (status != VL53L7CX_STATUS_OK) {
-        printf("VL53L7CX init failed: %u\n", status);
-        while (1);
-    }
-
-    printf("Sensor Initialized\n\n");
-
-    /* resolution must be set BEFORE the ranging frequency */
-    vl53l7cx_set_resolution(&dev, GRID_RES);
-    vl53l7cx_set_ranging_frequency_hz(&dev, RANGING_HZ);
-    vl53l7cx_start_ranging(&dev);
 
     while(1){
         // update display for the first time in idle state
@@ -851,9 +866,9 @@ static void gesture_irq_init(void)
                 update_display(0, top_scores);
                 //TODO: add tof calibration function here?
                 /* currently just calibrate logic does NOT work */
-                current_game_state = RUNNING;
-                printf("\nSPACE: game to begin\n\n");
-                usbd_hid_keyboard_task(KEY_SPACE);
+                // current_game_state = RUNNING;
+                // printf("\nSPACE: game to begin\n\n");
+                // usbd_hid_keyboard_task(KEY_SPACE);
             }
             else if(current_game_state == RUNNING) {
                 /* Button pressed during game means hoverboard press in game */
@@ -867,14 +882,34 @@ static void gesture_irq_init(void)
                 usbd_hid_keyboard_task(KEY_SPACE);
             } else if(current_game_state == CALIBRATE) {
                 // calibrate sensor
-                calibrate_restart();
-                update_display(0, top_scores);
-                current_game_state = RUNNING;
+                // update_display(0, top_scores);
+                // calibrate_restart();
+                // while (!calibrated) {
+                //     read_sensor();
+                //     XMC_Delay(2);
+                // }
+                // printf("\nSPACE: game to begin\n\n");
+                // usbd_hid_keyboard_task(KEY_SPACE);
+                // current_game_state = RUNNING;
             }
             button_pressed = false;
         }
+
+        if(current_game_state == CALIBRATE) {
+            // calibrate sensor
+            update_display(0, top_scores);
+            calibrate_restart();
+            while (!calibrated) {
+                read_sensor(isReady);
+                // XMC_Delay(2);
+            }
+            printf("Calibration successful");
+            printf("\nSPACE: game to begin\n\n");
+            usbd_hid_keyboard_task(KEY_SPACE);
+            current_game_state = RUNNING;
+        }
         // LCD timer while game is running
-            if (current_game_state == RUNNING && lcd_timer >= 960) {
+        if (current_game_state == RUNNING && lcd_timer >= 960) {
             printf("UPDATING DISPLAY\n\n");
             check_usb_receive();
             update_display(game_time, top_scores);
@@ -891,7 +926,7 @@ static void gesture_irq_init(void)
             // printf("Read controller\n\n");
 
             if (sensor_timer >= SENSOR_POLL_INTERVAL_MS) {
-                read_sensor();
+                read_sensor(isReady);
                 sensor_timer = 0;
             }
             // Detect newly pressed arrows (Rising Edge)
@@ -1081,7 +1116,7 @@ void update_display(uint32_t time, uint32_t *top_scores){
         // TODO: we'll need to change our push-button start logic for calibration to complete
         // before the button interrupt is procesed by our game..?
         fillScreen(color565(255, 255, 255));
-        if(is_calibrated){
+        if(calibrated){
             ILI9488_printText("3", 150, 130, color565(255,0,0), color565(255,255,255), 8);
             XMC_Delay(1000);
             
@@ -1096,8 +1131,8 @@ void update_display(uint32_t time, uint32_t *top_scores){
         else {
             ILI9488_printText("Calibrating...", 40, 130, color565(255,0,0), color565(255,255,255), 5);
         }
-        printf("\nSTART GAME\n\n");
-        usbd_hid_keyboard_task(KEY_SPACE);
+        // printf("\nSTART GAME\n\n");
+        // usbd_hid_keyboard_task(KEY_SPACE);
     } 
     /* GAME IN PROGRESS */
     else if(current_game_state == RUNNING){
@@ -1168,34 +1203,24 @@ void update_display(uint32_t time, uint32_t *top_scores){
     } //Game Over
 }
 
-// void read_sensor(uint8_t isReady) {
-//     vl53l7cx_check_data_ready(&dev, &isReady);
+void read_sensor(uint8_t isReady) {
+    vl53l7cx_check_data_ready(&dev, &isReady);
 
-//     if (isReady) {
-//         frame_t f;
+    if (isReady) {
+        frame_t f;
 
-//         vl53l7cx_get_ranging_data(&dev, &results);
-//         analyse_frame(&results, &f);
-//         gesture_update(&f);
+        vl53l7cx_get_ranging_data(&dev, &results);
+        analyse_frame(&results, &f);
+        gesture_update(&f);
 
-//         #if PRINT_GRID
-//                 print_grid(&results);
-//         #endif
-//         #if PRINT_STATUS
-//                 printf("valid=%u zones=%u h=%d base=%d dev=%d\n",
-//                         (unsigned)f.valid, (unsigned)f.zones, (int)current_height_mm,
-//                         (int)current_baseline_mm, (int)current_dev_mm);
-//         #endif
-//     }
-// }
-void read_sensor() {
-    uint8_t ready = 0;
-    vl53l7cx_check_data_ready(&dev, &ready);
-    if (!ready) return;
-    vl53l7cx_get_ranging_data(&dev, &results);
-    if (current_game_state != CALIBRATE && current_game_state != RUNNING) return;
-    frame_t f;
-    analyse_frame(&results, &f);
-    gesture_update(&f);
+        #if PRINT_GRID
+                print_grid(&results);
+        #endif
+        #if PRINT_STATUS
+                printf("valid=%u zones=%u h=%d base=%d dev=%d\n",
+                        (unsigned)f.valid, (unsigned)f.zones, (int)current_height_mm,
+                        (int)current_baseline_mm, (int)current_dev_mm);
+        #endif
+    }
 }
 /* [] END OF FILE */

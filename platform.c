@@ -138,6 +138,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include <stdio.h>
 #include "platform.h"
 #include "xmc_i2c.h"
 #include "xmc_gpio.h"
@@ -150,7 +151,7 @@
 #define VL53_I2C_CH            XMC_I2C2_CH0     /* USIC2_CH0 */
 #endif
 
-#define VL53_I2C_CHUNK         256U             /* data bytes per I2C transaction */
+#define VL53_I2C_CHUNK         2048U             /* data bytes per I2C transaction */
 #define VL53_I2C_TIMEOUT_MS    10U              /* per-byte / per-flag timeout    */
 
 /* Optional control pins.
@@ -345,7 +346,9 @@ uint8_t VL53L7CX_WrMulti(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress
         const uint8_t st = i2c_write_chunk((uint8_t)p_platform->address,
                                            (uint16_t)(RegisterAddress + offset),
                                            &p_values[offset], n);
-        if (st != VL53_OK) { return st; }
+        if (st != VL53_OK) {
+            printf("WrMulti FAIL ret=%u\n", st);
+            return st; }
         offset += n;
     }
     return 0U;
@@ -364,7 +367,9 @@ uint8_t VL53L7CX_RdMulti(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress
         const uint8_t st = i2c_read_chunk((uint8_t)p_platform->address,
                                           (uint16_t)(RegisterAddress + offset),
                                           &p_values[offset], n);
-        if (st != VL53_OK) { return st; }
+        if (st != VL53_OK) { 
+            printf("RdMulti FAIL ret=%u\n", st);
+            return st; }
         offset += n;
     }
     return 0U;
