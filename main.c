@@ -125,7 +125,7 @@
 /* ---- Jump -------------------------------------------------------------- */
 #define JUMP_LOOKBACK_MS    450    /* window used to find the pre-jump dip.
                                       Longer = catches slower wind-ups.          */
-#define JUMP_RISE_MM        100.0f /* rise from the lowest point (the dip) in the
+#define JUMP_RISE_MM        70.0f /* rise from the lowest point (the dip) in the
                                       window up to now. Jumps missed -> lower.
                                       False jumps -> raise.                       */
 #define JUMP_ABOVE_BASE_MM  60.0f  /* must also end this far ABOVE standing height.
@@ -746,7 +746,7 @@ int main(void) {
     cy_rslt_t result;
 
     /* Initialize the device and board peripherals */
-       result = cybsp_init() ;
+    result = cybsp_init() ;
     if (result != CY_RSLT_SUCCESS)
     {
         CY_ASSERT(0);
