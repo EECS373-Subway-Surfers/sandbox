@@ -195,5 +195,7 @@ uint8_t VL53L7CX_WrMulti(VL53L7CX_Platform *p_platform, uint16_t RegisterAdress,
 uint8_t VL53L7CX_Reset_Sensor(VL53L7CX_Platform *p_platform);
 void    VL53L7CX_SwapBuffer(uint8_t *buffer, uint16_t size);
 uint8_t VL53L7CX_WaitMs(VL53L7CX_Platform *p_platform, uint32_t TimeMs);
+uint8_t VL53L7CX_Platform_HasError(void);
+void    VL53L7CX_Platform_ClearError(void);
 
 #endif /* _PLATFORM_H_ */

@@ -179,6 +179,10 @@
 #define VL53_ERR_BUS       1U   /* NACK, arbitration lost, protocol error */
 #define VL53_ERR_TIMEOUT   2U
 
+/* Sticky transport error so the application can detect failures even if a
+ * higher-level driver call does not propagate the platform return code. */
+static volatile uint8_t vl53_i2c_error = 0U;
+
 /* ------------------------------------------------------------------------ */
 /* Timing helpers (DWT cycle counter)                                       */
 /* ------------------------------------------------------------------------ */
@@ -347,6 +351,7 @@ uint8_t VL53L7CX_WrMulti(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress
                                            (uint16_t)(RegisterAddress + offset),
                                            &p_values[offset], n);
         if (st != VL53_OK) {
+            vl53_i2c_error = 1U;
             printf("WrMulti FAIL ret=%u\n", st);
             return st; }
         offset += n;
@@ -368,11 +373,22 @@ uint8_t VL53L7CX_RdMulti(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress
                                           (uint16_t)(RegisterAddress + offset),
                                           &p_values[offset], n);
         if (st != VL53_OK) { 
+            vl53_i2c_error = 1U;
             printf("RdMulti FAIL ret=%u\n", st);
             return st; }
         offset += n;
     }
     return 0U;
+}
+
+uint8_t VL53L7CX_Platform_HasError(void)
+{
+    return vl53_i2c_error;
+}
+
+void VL53L7CX_Platform_ClearError(void)
+{
+    vl53_i2c_error = 0U;
 }
 
 uint8_t VL53L7CX_WrByte(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress,
