@@ -179,6 +179,18 @@
 /* Must match your Device Configurator I2C instance name */
 #define VL53L7CX_I2C_CHANNEL          XMC_USIC2_CH0
 
+/* ------------------------------------------------------------------------
+ * I2C pins on USIC2_CH0, used ONLY for bus recovery (manual SCL clocking).
+ * ------------------------------------------------------------------------ */
+#ifndef VL53_SDA_PORT
+#define VL53_SDA_PORT                 XMC_GPIO_PORT5
+#define VL53_SDA_PIN                  0U
+#endif
+#ifndef VL53_SCL_PORT
+#define VL53_SCL_PORT                 XMC_GPIO_PORT5
+#define VL53_SCL_PIN                  2U
+#endif
+
 typedef struct
 {
     /* 8-bit I2C address (default is 0x52) */
@@ -197,5 +209,11 @@ void    VL53L7CX_SwapBuffer(uint8_t *buffer, uint16_t size);
 uint8_t VL53L7CX_WaitMs(VL53L7CX_Platform *p_platform, uint32_t TimeMs);
 uint8_t VL53L7CX_Platform_HasError(void);
 void    VL53L7CX_Platform_ClearError(void);
+
+/* Aborts any stuck USIC transfer, frees a slave that is holding SDA low
+ * (up to 9 SCL pulses + STOP), and restarts the I2C channel.
+ * Call it before re-initializing the sensor after a fault.
+ * Returns 0 if SDA is released afterwards, nonzero if the bus is still stuck. */
+uint8_t VL53L7CX_Platform_BusRecover(void);
 
 #endif /* _PLATFORM_H_ */

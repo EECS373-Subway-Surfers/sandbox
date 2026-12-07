@@ -1,0 +1,5 @@
+HOSTNAME=EECS373-09
+PID=24920
+PIPE=\\.\PIPE\4afde63d-cfd5-4a79-93ee-244b7aeeada3
+LIBRARIES=C:/Users/lbroberg/EECS373/mtb_shared/mtb-xmclib-cat3/release-v4.7.0/props.json;C:/Users/lbroberg/.modustoolbox/global/device-db/release-v4.41.0/props.json;
+USERNAME=lbroberg
