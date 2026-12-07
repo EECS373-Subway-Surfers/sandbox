@@ -115,20 +115,20 @@
                                      (also happens if the sensor is covered or
                                      closer than MIN_DIST_MM to something)       */
 /* ---- Crouch ------------------------------------------------------------ */
-#define CROUCH_DROP_MM      150.0f /* how far BELOW standing counts as a crouch.
-                                      Too many false crouches -> raise.
+#define CROUCH_DROP_MM      100.0f /* how far BELOW standing counts as a crouch.
+                                    Too many false crouches -> raise.
                                       Crouches not detected   -> lower.          */
 #define CROUCH_RELEASE_MM   100.0f /* back within this of standing = stood up    */
-#define CROUCH_CONFIRM_MS   150    /* must stay low this long. Raise this if the
+#define CROUCH_CONFIRM_MS   120    /* must stay low this long. Raise this if the
                                       dip BEFORE a jump gets reported as a crouch */
 
 /* ---- Jump -------------------------------------------------------------- */
-#define JUMP_LOOKBACK_MS    450    /* window used to find the pre-jump dip.
+#define JUMP_LOOKBACK_MS    400    /* window used to find the pre-jump dip.
                                       Longer = catches slower wind-ups.          */
 #define JUMP_RISE_MM        70.0f /* rise from the lowest point (the dip) in the
                                       window up to now. Jumps missed -> lower.
                                       False jumps -> raise.                       */
-#define JUMP_ABOVE_BASE_MM  60.0f  /* must also end this far ABOVE standing height.
+#define JUMP_ABOVE_BASE_MM  45.0f  /* must also end this far ABOVE standing height.
                                       Small hops missed -> lower this first.
                                       Random false jumps while walking -> raise.  */
 #define JUMP_ABOVE_BASE_AFTER_CROUCH_MM 150.0f
@@ -1106,7 +1106,7 @@ void update_display(uint32_t time, uint32_t *top_scores){
         }
     } 
     /* GAME STARTING: CALIBRATING */
-    else if(current_game_state == CALIBRATE){
+     else if(current_game_state == CALIBRATE){
         // TODO add Time of Flight Sensor Calibration code
         // TODO: we'll need to change our push-button start logic for calibration to complete
         // before the button interrupt is procesed by our game..?
@@ -1121,6 +1121,7 @@ void update_display(uint32_t time, uint32_t *top_scores){
             ILI9488_printText("1", 150, 130, color565(255,0,0), color565(255,255,255), 8);
             XMC_Delay(1000);
 
+            fillScreen(color565(255, 255, 255));
             ILI9488_printText("GAME START!", 50, 130, color565(255,0,0), color565(255,255,255), 5);
         }
         else {
