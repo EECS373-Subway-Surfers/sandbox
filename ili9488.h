@@ -27,15 +27,15 @@
 
 // TODO: need to choose what GPIO port & pin our RST, and D/C are connected to.
 //oh these were defined as functions to simplify .c code
-//LCD RESET, connected to pin
+//LCD RESET, connected to pin 0.14
 #define RST_A() XMC_GPIO_SetOutputLow(LCD_RST_PORT, LCD_RST_PIN) //reset
 #define RST_D() XMC_GPIO_SetOutputHigh(LCD_RST_PORT, LCD_RST_PIN) //set
 
-//CHIP SELECT, connected to pin 0.9
+//CHIP SELECT, connected to pin gpio 3.13
 #define CS_A() XMC_GPIO_SetOutputLow(LCD_CS_PORT, LCD_CS_PIN) //reset
 #define CS_D() XMC_GPIO_SetOutputHigh(LCD_CS_PORT, LCD_CS_PIN) //set
 
-//LCD D/C or RS, if low means we're sending command, if high means we're sending pixel data
+//LCD D/C or RS, if low means we're sending command, if high means we're sending pixel data pn 3.11
 #define DC_COMMAND() XMC_GPIO_SetOutputLow(LCD_DATA_PORT, LCD_DATA_PIN) //reset
 #define DC_DATA() XMC_GPIO_SetOutputHigh(LCD_DATA_PORT, LCD_DATA_PIN) //set
 

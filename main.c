@@ -87,7 +87,7 @@
  * fast jumps (a jump in the air is only ~0.4-0.5 s = ~6 frames at 15 Hz, but
  * ~25 frames at 60 Hz). If you use 4x4, set PRINT_GRID to 0 (the UART can't
  * print that fast). All timings below are in ms, so they adapt automatically. */
-#define USE_4X4         0
+#define USE_4X4         1
 
 /* ---- Which zones count ------------------------------------------------- */
 #define MIN_DIST_MM         150   /* ignore readings closer than this           */
@@ -115,20 +115,20 @@
                                      (also happens if the sensor is covered or
                                      closer than MIN_DIST_MM to something)       */
 /* ---- Crouch ------------------------------------------------------------ */
-#define CROUCH_DROP_MM      150.0f /* how far BELOW standing counts as a crouch.
-                                      Too many false crouches -> raise.
+#define CROUCH_DROP_MM      90.0f /* how far BELOW standing counts as a crouch.
+                                    Too many false crouches -> raise.
                                       Crouches not detected   -> lower.          */
 #define CROUCH_RELEASE_MM   100.0f /* back within this of standing = stood up    */
-#define CROUCH_CONFIRM_MS   150    /* must stay low this long. Raise this if the
+#define CROUCH_CONFIRM_MS   120    /* must stay low this long. Raise this if the
                                       dip BEFORE a jump gets reported as a crouch */
 
 /* ---- Jump -------------------------------------------------------------- */
-#define JUMP_LOOKBACK_MS    450    /* window used to find the pre-jump dip.
+#define JUMP_LOOKBACK_MS    400    /* window used to find the pre-jump dip.
                                       Longer = catches slower wind-ups.          */
-#define JUMP_RISE_MM        70.0f /* rise from the lowest point (the dip) in the
+#define JUMP_RISE_MM        60.0f /* rise from the lowest point (the dip) in the
                                       window up to now. Jumps missed -> lower.
                                       False jumps -> raise.                       */
-#define JUMP_ABOVE_BASE_MM  60.0f  /* must also end this far ABOVE standing height.
+#define JUMP_ABOVE_BASE_MM  45.0f  /* must also end this far ABOVE standing height.
                                       Small hops missed -> lower this first.
                                       Random false jumps while walking -> raise.  */
 #define JUMP_ABOVE_BASE_AFTER_CROUCH_MM 150.0f
@@ -185,11 +185,13 @@
 #define JUMP_IRQ_PRIORITY       10U
 #define CROUCH_IRQ_PRIORITY     10U
 #define SENSOR_POLL_INTERVAL_MS 10U
+#define SENSOR_FRAME_TIMEOUT_MS 1000U
 
 /* Flags set by the interrupts, cleared by application code */
 volatile bool jump   = false;
 volatile bool crouch = false;
 volatile uint32_t sensor_timer = 0;
+volatile uint32_t sensor_frame_age_ms = 0;
 
 /* Globals you can watch live in the debugger */
 volatile uint32_t jump_count          = 0;
@@ -201,6 +203,7 @@ volatile uint8_t  calibrated_flag     = 0;
 
 static VL53L7CX_Configuration dev;
 static VL53L7CX_ResultsData   results;
+static bool sensor_fault = false;
 /* ==================== end defs sensor code ========================= */
 
 /* ----------------- ENDING DEFINITIONS FOR TOF SENSOR -------------------------- */
@@ -612,7 +615,9 @@ extern "C" {     /* Make sure we have C-declarations in C++ programs */
     static void hist_push(float z);
     static void gesture_update(const frame_t *f);
     static void print_grid(const VL53L7CX_ResultsData *res);
-    void read_sensor(uint8_t isReady);
+    static bool sensor_initialize(void);
+    static bool read_sensor(void);
+    static void recover_sensor(void);
 
 
 #ifdef __cplusplus
@@ -687,6 +692,10 @@ void SysTick_Handler(void) {
         lcd_timer++;
         sensor_timer++;
     }
+    if (((current_game_state == RUNNING) || (current_game_state == CALIBRATE)) &&
+        (sensor_frame_age_ms < SENSOR_FRAME_TIMEOUT_MS)) {
+        sensor_frame_age_ms++;
+    }
     // Trigger a controller poll every 1 ms (1000 Hz)
     poll_ready = true;
 }
@@ -744,7 +753,7 @@ static void gesture_irq_init(void)
  **********************************************************************************/
 int main(void) {
     cy_rslt_t result;
-
+ 
     /* Initialize the device and board peripherals */
     result = cybsp_init() ;
     if (result != CY_RSLT_SUCCESS)
@@ -769,45 +778,11 @@ int main(void) {
 
     /* -------------------------SENSOR INITIALIZATION---------------------------- */
 
-    uint8_t status, isAlive = 0U;
-    uint8_t isReady = 0U;
-
     dev.platform.address = 0x52;
-
-    status = vl53l7cx_is_alive(&dev, &isAlive);
-    if (!isAlive || status != VL53L7CX_STATUS_OK) {
-        printf("VL53L7CX not found (status %u)\n", status);
-        while (1);
+    while (!sensor_initialize()) {
+        printf("VL53L7CX initialization failed; retrying\n");
+        XMC_Delay(500U);
     }
-
-    printf("Sensor is alive\n\n");
-
-    status = vl53l7cx_init(&dev);
-    if (status != VL53L7CX_STATUS_OK) {
-        printf("VL53L7CX init failed: %u\n", status);
-        while (1);
-    }
-
-    printf("Sensor Initialized\n\n");
-
-    /* resolution must be set BEFORE the ranging frequency */
-    status = vl53l7cx_set_resolution(&dev, GRID_RES);
-    printf("set_resolution: %u\n", status);
-    status = vl53l7cx_set_ranging_frequency_hz(&dev, RANGING_HZ);
-    printf("set_freq: %u\n", status);
-    status = vl53l7cx_start_ranging(&dev);
-    printf("start_ranging: %u\n", status);
-
-    /* wait up to ~1 s for the very first frame */
-    uint8_t rdy = 0U;
-    uint32_t tries = 0U;
-    while (!rdy && (tries < 1000U)) {
-        status = vl53l7cx_check_data_ready(&dev, &rdy);
-        tries++;
-        XMC_Delay(1);
-    }
-    printf("first frame: %s (check status %u, tries %lu)\n",
-        rdy ? "READY" : "NOT READY", status, (unsigned long)tries);
 
     /* ------------------------ LCD INITIALIZSTION ---------------------------- */
 
@@ -852,6 +827,10 @@ int main(void) {
 
 
     while(1){
+        if (sensor_fault) {
+            recover_sensor();
+        }
+
         // update display for the first time in idle state
         if(current_game_state == IDLE) {
             update_display(0, top_scores);
@@ -875,7 +854,7 @@ int main(void) {
                 printf("\nSPACE: power-up\n\n");
                 usbd_hid_keyboard_task(KEY_SPACE);
             }
-            else if (current_game_state == PAUSED) {
+            else if ((current_game_state == PAUSED) && !sensor_fault) {
                 /* Button pressed during paused means resume game */
                 current_game_state = RUNNING;
                 printf("\nSPACE: resuming game \n\n");
@@ -900,8 +879,16 @@ int main(void) {
             update_display(0, top_scores);
             calibrate_restart();
             while (!calibrated) {
-                read_sensor(isReady);
+                if (!read_sensor()) {
+                    sensor_fault = true;
+                    current_game_state = PAUSED;
+                    update_display(0, top_scores);
+                    break;
+                }
                 // XMC_Delay(2);
+            }
+            if (sensor_fault) {
+                continue;
             }
             printf("Calibration successful");
             printf("\nSPACE: game to begin\n\n");
@@ -926,8 +913,16 @@ int main(void) {
             // printf("Read controller\n\n");
 
             if (sensor_timer >= SENSOR_POLL_INTERVAL_MS) {
-                read_sensor(isReady);
                 sensor_timer = 0;
+                if (!read_sensor()) {
+                    sensor_fault = true;
+                    current_game_state = PAUSED;
+                    jump = false;
+                    crouch = false;
+                    usbd_hid_keyboard_task(KEY_ESC);
+                    update_display(0, top_scores);
+                    continue;
+                }
             }
             // Detect newly pressed arrows (Rising Edge)
             if (jump) {
@@ -1111,7 +1106,7 @@ void update_display(uint32_t time, uint32_t *top_scores){
         }
     } 
     /* GAME STARTING: CALIBRATING */
-    else if(current_game_state == CALIBRATE){
+     else if(current_game_state == CALIBRATE){
         // TODO add Time of Flight Sensor Calibration code
         // TODO: we'll need to change our push-button start logic for calibration to complete
         // before the button interrupt is procesed by our game..?
@@ -1126,6 +1121,7 @@ void update_display(uint32_t time, uint32_t *top_scores){
             ILI9488_printText("1", 150, 130, color565(255,0,0), color565(255,255,255), 8);
             XMC_Delay(1000);
 
+            fillScreen(color565(255, 255, 255));
             ILI9488_printText("GAME START!", 50, 130, color565(255,0,0), color565(255,255,255), 5);
         }
         else {
@@ -1151,7 +1147,12 @@ void update_display(uint32_t time, uint32_t *top_scores){
     else if(current_game_state == PAUSED && state_changed){
         /* Draw static elements once when first entering PAUSED */
         fillScreen(color565(255,0,0));
-        ILI9488_printText("PAUSED", 140, 130, color565(255,255,255), color565(255,0,0), 5);
+        if (sensor_fault) {
+            ILI9488_printText("SENSOR ERROR", 55, 110, color565(255,255,255), color565(255,0,0), 4);
+            ILI9488_printText("RECOVERING...", 55, 170, color565(255,255,255), color565(255,0,0), 3);
+        } else {
+            ILI9488_printText("PAUSED", 140, 130, color565(255,255,255), color565(255,0,0), 5);
+        }
     }
     /* GAME OVER */
     else if(current_game_state == GAME_OVER){
@@ -1203,13 +1204,113 @@ void update_display(uint32_t time, uint32_t *top_scores){
     } //Game Over
 }
 
-void read_sensor(uint8_t isReady) {
-    vl53l7cx_check_data_ready(&dev, &isReady);
+static bool sensor_call_ok(uint8_t status)
+{
+    return (status == VL53L7CX_STATUS_OK) &&
+           (VL53L7CX_Platform_HasError() == 0U);
+}
 
-    if (isReady) {
+static bool sensor_initialize(void)
+{
+    uint8_t status;
+    uint8_t is_alive = 0U;
+    uint8_t ready = 0U;
+
+    (void)VL53L7CX_Reset_Sensor(&dev.platform);
+
+    VL53L7CX_Platform_ClearError();
+    status = vl53l7cx_is_alive(&dev, &is_alive);
+    if (!sensor_call_ok(status) || (is_alive == 0U)) {
+        printf("VL53L7CX probe failed (status %u, alive %u)\n", status, is_alive);
+        return false;
+    }
+
+    VL53L7CX_Platform_ClearError();
+    status = vl53l7cx_init(&dev);
+    if (!sensor_call_ok(status)) {
+        printf("VL53L7CX init failed: %u\n", status);
+        return false;
+    }
+
+    VL53L7CX_Platform_ClearError();
+    status = vl53l7cx_set_resolution(&dev, GRID_RES);
+    if (!sensor_call_ok(status)) {
+        printf("VL53L7CX resolution setup failed: %u\n", status);
+        return false;
+    }
+
+    VL53L7CX_Platform_ClearError();
+    status = vl53l7cx_set_ranging_frequency_hz(&dev, RANGING_HZ);
+    if (!sensor_call_ok(status)) {
+        printf("VL53L7CX frequency setup failed: %u\n", status);
+        return false;
+    }
+
+    VL53L7CX_Platform_ClearError();
+    status = vl53l7cx_start_ranging(&dev);
+    if (!sensor_call_ok(status)) {
+        printf("VL53L7CX start-ranging failed: %u\n", status);
+        return false;
+    }
+
+    for (uint32_t tries = 0U; tries < 1000U; tries++) {
+        ready = 0U;
+        VL53L7CX_Platform_ClearError();
+        status = vl53l7cx_check_data_ready(&dev, &ready);
+        if (!sensor_call_ok(status)) {
+            printf("VL53L7CX ready check failed: %u\n", status);
+            return false;
+        }
+        if (ready != 0U) {
+            sensor_frame_age_ms = 0U;
+            printf("VL53L7CX ready\n");
+            return true;
+        }
+        XMC_Delay(1U);
+    }
+
+    printf("VL53L7CX first frame timed out\n");
+    VL53L7CX_Platform_ClearError();
+    (void)vl53l7cx_stop_ranging(&dev);
+    return false;
+}
+
+static void recover_sensor(void)
+{
+    printf("Sensor fault: pausing and retrying initialization\n");
+    while (!sensor_initialize()) {
+        XMC_Delay(500U);
+    }
+
+    sensor_fault = false;
+    sensor_frame_age_ms = 0U;
+    sensor_timer = 0U;
+    current_game_state = CALIBRATE;
+    printf("Sensor recovered; recalibrating before resuming\n");
+}
+
+static bool read_sensor(void)
+{
+    uint8_t ready = 0U;
+    uint8_t status;
+
+    VL53L7CX_Platform_ClearError();
+    status = vl53l7cx_check_data_ready(&dev, &ready);
+    if (!sensor_call_ok(status)) {
+        printf("VL53L7CX ready check error: %u\n", status);
+        return false;
+    }
+
+    if (ready != 0U) {
         frame_t f;
+        VL53L7CX_Platform_ClearError();
+        status = vl53l7cx_get_ranging_data(&dev, &results);
+        if (!sensor_call_ok(status)) {
+            printf("VL53L7CX ranging data error: %u\n", status);
+            return false;
+        }
 
-        vl53l7cx_get_ranging_data(&dev, &results);
+        sensor_frame_age_ms = 0U;
         analyse_frame(&results, &f);
         gesture_update(&f);
 
@@ -1221,6 +1322,11 @@ void read_sensor(uint8_t isReady) {
                         (unsigned)f.valid, (unsigned)f.zones, (int)current_height_mm,
                         (int)current_baseline_mm, (int)current_dev_mm);
         #endif
+    } else if (sensor_frame_age_ms >= SENSOR_FRAME_TIMEOUT_MS) {
+        printf("VL53L7CX frame timeout\n");
+        return false;
     }
+
+    return true;
 }
 /* [] END OF FILE */
