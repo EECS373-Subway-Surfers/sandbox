@@ -30,8 +30,8 @@
 * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE. Cypress
 * reserves the right to make changes to the Software without notice. Cypress
 * does not assume any liability arising out of the application or use of the
-* Software or any product or circuit described in the Software. Cypress does
-* not authorize its products for use in any products where a malfunction or
+* Software or any product or circuit described in the Software. Cypress
+* does not authorize its products for use in any products where a malfunction or
 * failure of the Cypress product may reasonably be expected to result in
 * significant property damage, injury or death ("High Risk Product"). By
 * including Cypress's product in a High Risk Product, the manufacturer
@@ -78,16 +78,20 @@
 /* ---- Output options ---------------------------------------------------- */
 #define PRINT_GRID      0   /* 1 = print the distance grid every frame (mm).
                                Detection keeps running while this is on.
-                               Set to 0 for a clean JUMP/CROUCH-only console. */
+                               Set to 0 for a clean JUMP/CROUCH-only console.
+                               Leave at 0 in 4x4 / 60 Hz mode (UART is too slow). */
 #define PRINT_STATUS    0   /* 1 = print one line per frame: height, baseline,
-                               deviation. VERY useful when tuning thresholds. */
+                               deviation, velocity. VERY useful when tuning
+                               thresholds (but the UART print itself adds lag,
+                               so turn it off for the final latency check). */
 
 /* ---- Sensor mode ------------------------------------------------------- */
 /* 8x8 @ 15 Hz = more detail, slower.  4x4 @ 60 Hz = much better for catching
  * fast jumps (a jump in the air is only ~0.4-0.5 s = ~6 frames at 15 Hz, but
  * ~25 frames at 60 Hz). If you use 4x4, set PRINT_GRID to 0 (the UART can't
- * print that fast). All timings below are in ms, so they adapt automatically. */
-#define USE_4X4         0
+ * print that fast). All timings below are in ms, so they adapt automatically.
+ * Exceptions: BASELINE_ALPHA and the *_FRAMES-style counts are per frame. */
+#define USE_4X4         1
 
 /* ---- Which zones count ------------------------------------------------- */
 #define MIN_DIST_MM         150   /* ignore readings closer than this           */
@@ -102,7 +106,10 @@
 #define ZONE_COL_LAST       (GRID - 1U)
 
 #define HEIGHT_PERCENTILE   70U
-#define SMOOTH_MEDIAN3      1     /* 1 = median-of-3 over time */
+#define SMOOTH_MEDIAN3      0     /* 1 = median-of-3 over time. OFF by default now:
+                                     it delays every step change by ~1 frame, and
+                                     the percentile across zones already rejects
+                                     most of the noise. */
 
 /* ---- Calibration ------------------------------------------------------- */
 #define CAL_MS              2000  /* stand still this long at start-up. Both LEDs
@@ -114,17 +121,38 @@
 #define LOST_MS             2000  /* no valid ground for this long -> recalibrate
                                      (also happens if the sensor is covered or
                                      closer than MIN_DIST_MM to something)       */
+
+/* ---- Velocity (used by the fast jump / crouch triggers) ---------------- */
+#define VEL_WINDOW_MS       50    /* velocity = (height now - height this long ago)
+                                     / this long. At 60 Hz that is 3 frames.
+                                     Shorter = faster but noisier.               */
+#define VEL_CONFIRM_FRAMES  2U    /* velocity must beat the threshold on this many
+                                     CONSECUTIVE frames. 1 = fastest but noisy
+                                     (a single noisy frame can trigger).
+                                     Lots of false triggers -> raise to 3.       */
+
 /* ---- Crouch ------------------------------------------------------------ */
+/* Slow path (original rule): dip far enough and stay there. */
 #define CROUCH_DROP_MM      100.0f /* how far BELOW standing counts as a crouch.
                                     Too many false crouches -> raise.
                                       Crouches not detected   -> lower.          */
 #define CROUCH_RELEASE_MM   100.0f /* back within this of standing = stood up    */
-#define CROUCH_CONFIRM_MS   120    /* must stay low this long. Raise this if the
-                                      dip BEFORE a jump gets reported as a crouch */
+#define CROUCH_CONFIRM_MS   50     /* slow path: must stay low this long. This was
+                                      120 ms; it is now ~3 frames at 60 Hz.
+                                      Raise this if the dip BEFORE a jump gets
+                                      reported as a crouch.                      */
+/* Fast path (new): a quick downward move fires early, no waiting. */
+#define CROUCH_FAST_ENABLE  1      /* 0 = disable the fast path (slow path only) */
+#define CROUCH_FAST_DROP_MM 60.0f  /* must already be this far below standing    */
+#define CROUCH_VEL_MM_S     500.0f /* ...while moving DOWN faster than this.
+                                      False crouches (esp. the pre-jump dip) ->
+                                      raise this or CROUCH_FAST_DROP_MM.
+                                      Crouches still feel late -> lower them.    */
 
 /* ---- Jump -------------------------------------------------------------- */
 #define JUMP_LOOKBACK_MS    400    /* window used to find the pre-jump dip.
                                       Longer = catches slower wind-ups.          */
+/* Slow path (original rule): big rise from the dip, ending above standing. */
 #define JUMP_RISE_MM        70.0f /* rise from the lowest point (the dip) in the
                                       window up to now. Jumps missed -> lower.
                                       False jumps -> raise.                       */
@@ -138,14 +166,28 @@
                                       out of a crouch still clears it.
                                       Stand-up still reads as JUMP -> raise this.
                                       Jumps from a crouch missed   -> lower this.  */
-#define STANDUP_LOCKOUT_MS  800    /* how long the stricter rule above stays active
+/* Fast path (new): rising quickly fires at take-off instead of at the top. */
+#define JUMP_VEL_MM_S       700.0f  /* upward speed needed. Jumps late/missed ->
+                                       lower. False jumps -> raise.               */
+#define JUMP_VEL_AFTER_CROUCH_MM_S 1400.0f
+                                    /* stricter speed while STANDUP_LOCKOUT is
+                                       active so a quick stand-up is not a jump.  */
+#define JUMP_FAST_MIN_RISE_MM 30.0f /* also must have risen this far from the
+                                       lowest point in the lookback window.       */
+#define JUMP_FAST_MIN_DEV_MM  (-60.0f)
+                                    /* and not be more than this far below
+                                       standing (negative number).                */
+#define STANDUP_LOCKOUT_MS  800    /* how long the stricter rules above stay active
                                       after you stand up from a crouch            */
 #define JUMP_COOLDOWN_MS    700    /* ignore everything after a jump so the landing
                                       squat is not reported as a crouch           */
 
 /* ---- Baseline drift ---------------------------------------------------- */
 #define DEADBAND_MM         80.0f  /* baseline only adapts while within this of itself */
-#define BASELINE_ALPHA      0.02f  /* adaptation speed (0 = never adapt)         */
+#define BASELINE_ALPHA      0.005f /* adaptation speed PER FRAME (0 = never adapt).
+                                      Was 0.02 at 15 Hz; 0.005 at 60 Hz gives the
+                                      same adaptation time. Scale it if you change
+                                      the frame rate.                              */
 #define RESEED_MS           3000   /* stuck outside the deadband this long (not
                                       crouched) -> accept the new height as the
                                       baseline (e.g. you stepped onto something)  */
@@ -174,6 +216,7 @@
 #define JUMP_COOLDOWN_FRAMES MS_TO_FRAMES(JUMP_COOLDOWN_MS)
 #define STANDUP_LOCKOUT_FRAMES MS_TO_FRAMES(STANDUP_LOCKOUT_MS)
 #define RESEED_FRAMES        MS_TO_FRAMES(RESEED_MS)
+#define VEL_FRAMES           MS_TO_FRAMES(VEL_WINDOW_MS)
 #define HIST_LEN             (JUMP_LOOKBACK_FRAMES + 1U)
 
 /*
@@ -184,7 +227,9 @@
 #define CROUCH_IRQn             ERU1_1_IRQn
 #define JUMP_IRQ_PRIORITY       10U
 #define CROUCH_IRQ_PRIORITY     10U
-#define SENSOR_POLL_INTERVAL_MS 10U
+#define SENSOR_POLL_INTERVAL_MS 5U    /* how often the main loop asks the sensor if a
+                                         frame is ready. Frames arrive every ~17 ms
+                                         at 60 Hz, so 5 ms keeps the added wait small. */
 #define SENSOR_FRAME_TIMEOUT_MS 1000U
 
 /* Flags set by the interrupts, cleared by application code */
@@ -199,6 +244,7 @@ volatile uint32_t crouch_count        = 0;
 volatile float    current_height_mm   = 0.0f;  /* median distance to ground this frame */
 volatile float    current_baseline_mm = 0.0f;  /* calibrated standing height           */
 volatile float    current_dev_mm      = 0.0f;  /* height - baseline (+ up, - down)     */
+volatile float    current_vel_mm_s    = 0.0f;  /* vertical speed (+ up, - down)        */
 volatile uint8_t  calibrated_flag     = 0;
 
 static VL53L7CX_Configuration dev;
@@ -356,8 +402,9 @@ static float    sm_buf[3];
 static uint32_t sm_n = 0U;
 static uint32_t invalid_n = 0U;
 
-static float    z_hist[HIST_LEN];   /* z_hist[0] = newest */
+static float    z_hist[HIST_LEN];   /* circular buffer; hist_index = next write slot */
 static uint32_t hist_n = 0U;
+static uint32_t hist_index = 0U;
 
 static uint32_t cooldown   = 0U;
 static uint32_t crouch_n   = 0U;
@@ -365,6 +412,8 @@ static uint32_t oob_n      = 0U;
 static bool     crouched   = false;
 static bool     jump_armed = true;
 static uint32_t standup_lock = 0U;   /* >0 = recently crouched, use the stricter jump rule */
+static uint32_t up_vel_n   = 0U;     /* consecutive frames moving UP faster than threshold   */
+static uint32_t down_vel_n = 0U;     /* consecutive frames moving DOWN faster than threshold */
 
 static void cal_reset_accumulators(void)
 {
@@ -377,14 +426,18 @@ static void calibrate_restart(void)
     calibrated        = false;
     calibrated_flag   = 0U;
     hist_n            = 0U;
+    hist_index        = 0U;
     cooldown          = 0U;
     crouch_n          = 0U;
     oob_n             = 0U;
     crouched          = false;
     jump_armed        = true;
     standup_lock      = 0U;
+    up_vel_n          = 0U;
+    down_vel_n        = 0U;
     current_baseline_mm = 0.0f;
     current_dev_mm      = 0.0f;
+    current_vel_mm_s    = 0.0f;
     cal_reset_accumulators();
     sm_n = 0U;
     /* both LEDs ON = calibrating (easy to see even when the console is busy) */
@@ -412,9 +465,6 @@ static float smooth_height(float x)
     return x;
 #endif
 }
-
-
-static uint32_t hist_index = 0U;
 
 static void hist_push(float z)
 {
@@ -471,6 +521,7 @@ static void gesture_update(const frame_t *f)
                 calibrated      = true;
                 calibrated_flag = 1U;
                 hist_n          = 0U;
+                hist_index      = 0U;
                 current_baseline_mm = baseline;
                 XMC_GPIO_SetOutputLow(CYBSP_USER_LED1_PORT, CYBSP_USER_LED1_PIN);
                 XMC_GPIO_SetOutputLow(CYBSP_USER_LED2_PORT, CYBSP_USER_LED2_PIN);
@@ -497,17 +548,48 @@ static void gesture_update(const frame_t *f)
     const float dev = h - baseline;   /* negative = lower than standing */
     current_dev_mm = dev;
 
+    /* ---- vertical velocity (mm/s, + = up) ----
+     * newest sample is the one just pushed; compare with the sample
+     * VEL_FRAMES frames earlier. */
+    float vel = 0.0f;
+    if ((VEL_FRAMES < HIST_LEN) && (hist_n > VEL_FRAMES)) {
+        const uint32_t newest = (hist_index + HIST_LEN - 1U) % HIST_LEN;
+        const uint32_t older  = (newest + HIST_LEN - VEL_FRAMES) % HIST_LEN;
+        vel = (h - z_hist[older]) * (float)RANGING_HZ / (float)VEL_FRAMES;
+    }
+    current_vel_mm_s = vel;
+
+    /* count consecutive frames moving down fast (crouch fast path) */
+    if (vel <= -CROUCH_VEL_MM_S) {
+        if (down_vel_n < 0xFFFFU) { down_vel_n++; }
+    } else {
+        down_vel_n = 0U;
+    }
+
     /* ---- crouch / stand up ---- */
     if (crouched) {
         if (dev > -CROUCH_RELEASE_MM) {
             crouched = false;
             XMC_GPIO_SetOutputLow(CYBSP_USER_LED2_PORT, CYBSP_USER_LED2_PIN);
         }
-    } else if ((cooldown == 0U) && (dev <= -CROUCH_DROP_MM)) {
-        crouch_n++;
-        if (crouch_n >= CROUCH_CONFIRM_FRAMES) {
+    } else if (cooldown == 0U) {
+        /* slow path: far enough below standing for long enough */
+        const bool slow_zone = (dev <= -CROUCH_DROP_MM);
+        if (slow_zone) {
+            crouch_n++;
+        } else {
+            crouch_n = 0U;
+        }
+
+        /* fast path: already well below standing AND still moving down fast */
+        const bool fast_hit = (CROUCH_FAST_ENABLE != 0) &&
+                              (dev <= -CROUCH_FAST_DROP_MM) &&
+                              (down_vel_n >= VEL_CONFIRM_FRAMES);
+
+        if (fast_hit || (slow_zone && (crouch_n >= CROUCH_CONFIRM_FRAMES))) {
             crouched = true;
             crouch_n = 0U;
+            down_vel_n = 0U;
             NVIC_SetPendingIRQ(CROUCH_IRQn);   /* -> ERU1_1_IRQHandler: crouch = true */
         }
     } else {
@@ -526,26 +608,46 @@ static void gesture_update(const frame_t *f)
         jump_armed = true;
     }
 
-    /* ---- jump: rise from the dip (lowest point in the window) ---- */
-    if (jump_armed && (cooldown == 0U) && (hist_n >= HIST_LEN)) {
-        float lo = z_hist[hist_index]; /*lowest point before this frame*/
+    /* count consecutive frames moving up fast (jump fast path).
+     * Stricter speed while the stand-up lockout is active. */
+    const float jump_vel_needed = (standup_lock > 0U) ? JUMP_VEL_AFTER_CROUCH_MM_S
+                                                      : JUMP_VEL_MM_S;
+    if (vel >= jump_vel_needed) {
+        if (up_vel_n < 0xFFFFU) { up_vel_n++; }
+    } else {
+        up_vel_n = 0U;
+    }
 
-        for (uint32_t i = 1U; i < HIST_LEN; i++) {
-            float value = z_hist[(hist_index + i) % HIST_LEN];
-
+    /* ---- jump: fast path (rising quickly) OR slow path (big rise from the dip) ---- */
+    if (jump_armed && (cooldown == 0U) && (hist_n > 1U)) {
+        /* lowest point in the window; only look at samples we actually have */
+        const uint32_t newest = (hist_index + HIST_LEN - 1U) % HIST_LEN;
+        float lo = h;
+        for (uint32_t i = 1U; i < hist_n; i++) {
+            const float value = z_hist[(newest + HIST_LEN - i) % HIST_LEN];
             if (value < lo) {
                 lo = value;
             }
         }
+        const float rise = h - lo;
+
+        const bool fast_hit = (up_vel_n >= VEL_CONFIRM_FRAMES) &&
+                              (rise >= JUMP_FAST_MIN_RISE_MM) &&
+                              (dev >= JUMP_FAST_MIN_DEV_MM);
 
         const float above_needed = (standup_lock > 0U) ? JUMP_ABOVE_BASE_AFTER_CROUCH_MM
                                                         : JUMP_ABOVE_BASE_MM;
+        const bool slow_hit = (hist_n >= HIST_LEN) &&
+                              (rise >= JUMP_RISE_MM) &&
+                              (dev >= above_needed);
 
-        if (((h - lo) >= JUMP_RISE_MM) && (dev >= above_needed)) {
+        if (fast_hit || slow_hit) {
             NVIC_SetPendingIRQ(JUMP_IRQn);     /* -> ERU1_0_IRQHandler: jump = true */
             jump_armed = false;
             cooldown   = JUMP_COOLDOWN_FRAMES;
             crouch_n   = 0U;
+            up_vel_n   = 0U;
+            down_vel_n = 0U;
             standup_lock = 0U;
             if (crouched) {                    /* jumped out of a crouch */
                 crouched = false;
@@ -755,7 +857,7 @@ int main(void) {
     cy_rslt_t result;
  
     /* Initialize the device and board peripherals */
-    result = cybsp_init() ;
+      result = cybsp_init() ;
     if (result != CY_RSLT_SUCCESS)
     {
         CY_ASSERT(0);
@@ -763,7 +865,7 @@ int main(void) {
 
     // check SystemCoreClock matches the actual 144 MHz clock speed
     SystemCoreClockUpdate();
-
+ 
     /* Enable global interrupts */
     __enable_irq();
 
@@ -1318,9 +1420,10 @@ static bool read_sensor(void)
                 print_grid(&results);
         #endif
         #if PRINT_STATUS
-                printf("valid=%u zones=%u h=%d base=%d dev=%d\n",
+                printf("valid=%u zones=%u h=%d base=%d dev=%d vel=%d\n",
                         (unsigned)f.valid, (unsigned)f.zones, (int)current_height_mm,
-                        (int)current_baseline_mm, (int)current_dev_mm);
+                        (int)current_baseline_mm, (int)current_dev_mm,
+                        (int)current_vel_mm_s);
         #endif
     } else if (sensor_frame_age_ms >= SENSOR_FRAME_TIMEOUT_MS) {
         printf("VL53L7CX frame timeout\n");

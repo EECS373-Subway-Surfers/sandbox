@@ -912,7 +912,7 @@
                         <Param id="AlternativeInterrupt" value="false"/>
                         <Param id="AlternativeInterruptSRSel" value="0"/>
                         <Param id="ArbitrationLostEvent" value="false"/>
-                        <Param id="BusSpeed" value="200"/>
+                        <Param id="BusSpeed" value="400"/>
                         <Param id="ClockDividerMode" value="XMC_USIC_CH_BRG_CLOCK_DIVIDER_MODE_FRACTIONAL"/>
                         <Param id="DataLostInterrupt" value="false"/>
                         <Param id="HwTransferGatingEnabled" value="false"/>
