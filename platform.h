@@ -20,6 +20,7 @@
 #define VL53_SCL_PIN  2U
 #endif
 
+/* ---- VL53L0X platform API ---- */
 VL53L0X_Error VL53L0X_WriteMulti(VL53L0X_DEV Dev, uint8_t index,
                                  uint8_t *pdata, uint32_t count);
 VL53L0X_Error VL53L0X_ReadMulti(VL53L0X_DEV Dev, uint8_t index,
@@ -31,5 +32,23 @@ VL53L0X_Error VL53L0X_UnlockSequenceAccess(VL53L0X_DEV Dev);
 uint8_t VL53L0X_Platform_HasError(void);
 void    VL53L0X_Platform_ClearError(void);
 uint8_t VL53L0X_Platform_BusRecover(void);
+
+/* ---- VL53L7CX platform API ---- */
+/* VL53L7CX_Platform is the opaque handle passed into every VL53L7CX call.
+ * address is the 8-bit I2C address (default 0x52). */
+typedef struct {
+    uint16_t address;
+} VL53L7CX_Platform;
+
+uint8_t VL53L7CX_RdMulti(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress,
+                          uint8_t *p_values, uint32_t size);
+uint8_t VL53L7CX_WrMulti(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress,
+                          uint8_t *p_values, uint32_t size);
+uint8_t VL53L7CX_WrByte(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress,
+                         uint8_t value);
+uint8_t VL53L7CX_RdByte(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress,
+                         uint8_t *p_value);
+uint8_t VL53L7CX_WaitMs(VL53L7CX_Platform *p_platform, uint32_t TimeMs);
+void    VL53L7CX_SwapBuffer(uint8_t *buffer, uint16_t size);
 
 #endif /* _PLATFORM_H_ */

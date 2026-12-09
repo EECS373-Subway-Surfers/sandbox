@@ -480,3 +480,144 @@ void VL53L0X_Platform_ClearError(void)
 {
     vl53_i2c_error = 0U;
 }
+
+/* ------------------------------------------------------------------------ */
+/* VL53L7CX platform layer (16-bit register addressing)                     */
+/* ------------------------------------------------------------------------ */
+
+/* START + addr(W) + 16-bit register address (high byte then low byte) */
+static uint8_t i2c_send_reg16(uint8_t addr8, uint16_t reg)
+{
+    uint8_t st;
+
+    if (!tbuf_idle_wait()) { return VL53_ERR_TIMEOUT; }
+    XMC_I2C_CH_MasterStart(VL53_I2C_CH, addr8, XMC_I2C_CH_CMD_WRITE);
+    st = i2c_wait(F_ACK);
+    if (st != VL53_OK) { return st; }
+
+    if (!tbuf_idle_wait()) { return VL53_ERR_TIMEOUT; }
+    XMC_I2C_CH_MasterTransmit(VL53_I2C_CH, (uint8_t)(reg >> 8U));
+    st = i2c_wait(F_ACK);
+    if (st != VL53_OK) { return st; }
+
+    if (!tbuf_idle_wait()) { return VL53_ERR_TIMEOUT; }
+    XMC_I2C_CH_MasterTransmit(VL53_I2C_CH, (uint8_t)(reg & 0xFFU));
+    return i2c_wait(F_ACK);
+}
+
+static uint8_t i2c_write_chunk16(uint8_t addr8, uint16_t reg,
+                                  const uint8_t *data, uint32_t len)
+{
+    uint8_t st;
+
+    i2c_clear_flags();
+    st = i2c_send_reg16(addr8, reg);
+
+    for (uint32_t i = 0U; (st == VL53_OK) && (i < len); i++) {
+        if (!tbuf_idle_wait()) { st = VL53_ERR_TIMEOUT; break; }
+        XMC_I2C_CH_MasterTransmit(VL53_I2C_CH, data[i]);
+        st = i2c_wait(F_ACK);
+    }
+
+    i2c_stop();
+    if (st != VL53_OK) { i2c_abort(); }
+    return st;
+}
+
+static uint8_t i2c_read_chunk16(uint8_t addr8, uint16_t reg,
+                                 uint8_t *data, uint32_t len)
+{
+    uint8_t st;
+
+    i2c_clear_flags();
+    st = i2c_send_reg16(addr8, reg);
+
+    if (st == VL53_OK) {
+        if (!tbuf_idle_wait()) {
+            st = VL53_ERR_TIMEOUT;
+        } else {
+            XMC_I2C_CH_MasterRepeatedStart(VL53_I2C_CH, addr8, XMC_I2C_CH_CMD_READ);
+            st = i2c_wait(F_ACK);
+        }
+    }
+
+    for (uint32_t i = 0U; (st == VL53_OK) && (i < len); i++) {
+        if (!tbuf_idle_wait()) { st = VL53_ERR_TIMEOUT; break; }
+        if (i == (len - 1U)) {
+            XMC_I2C_CH_MasterReceiveNack(VL53_I2C_CH);
+        } else {
+            XMC_I2C_CH_MasterReceiveAck(VL53_I2C_CH);
+        }
+        st = i2c_wait(F_RX);
+        if (st == VL53_OK) {
+            data[i] = (uint8_t)XMC_I2C_CH_GetReceivedData(VL53_I2C_CH);
+        }
+    }
+
+    i2c_stop();
+    if (st != VL53_OK) { i2c_abort(); }
+    return st;
+}
+
+uint8_t VL53L7CX_WrMulti(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress,
+                          uint8_t *p_values, uint32_t size)
+{
+    cyc_enable();
+    const uint8_t st = i2c_write_chunk16((uint8_t)p_platform->address,
+                                          RegisterAddress, p_values, size);
+    if (st != VL53_OK) {
+        vl53_i2c_error = 1U;
+        return 1U;
+    }
+    return 0U;
+}
+
+uint8_t VL53L7CX_RdMulti(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress,
+                          uint8_t *p_values, uint32_t size)
+{
+    cyc_enable();
+    const uint8_t st = i2c_read_chunk16((uint8_t)p_platform->address,
+                                         RegisterAddress, p_values, size);
+    if (st != VL53_OK) {
+        vl53_i2c_error = 1U;
+        return 1U;
+    }
+    return 0U;
+}
+
+uint8_t VL53L7CX_WrByte(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress,
+                         uint8_t value)
+{
+    return VL53L7CX_WrMulti(p_platform, RegisterAddress, &value, 1U);
+}
+
+uint8_t VL53L7CX_RdByte(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress,
+                         uint8_t *p_value)
+{
+    return VL53L7CX_RdMulti(p_platform, RegisterAddress, p_value, 1U);
+}
+
+uint8_t VL53L7CX_WaitMs(VL53L7CX_Platform *p_platform, uint32_t TimeMs)
+{
+    (void)p_platform;
+    XMC_Delay(TimeMs);
+    return 0U;
+}
+
+/* Reverses the byte order of each 32-bit word (sensor is big-endian, ARM is little-endian) */
+void VL53L7CX_SwapBuffer(uint8_t *buffer, uint16_t size)
+{
+    uint16_t i;
+    uint32_t tmp;
+
+    for (i = 0U; (uint16_t)(i + 3U) < size; i += 4U) {
+        tmp = ((uint32_t)buffer[i]      << 24U) |
+              ((uint32_t)buffer[i + 1U] << 16U) |
+              ((uint32_t)buffer[i + 2U] <<  8U) |
+              ((uint32_t)buffer[i + 3U]);
+        buffer[i]      = (uint8_t)(tmp);
+        buffer[i + 1U] = (uint8_t)(tmp >>  8U);
+        buffer[i + 2U] = (uint8_t)(tmp >> 16U);
+        buffer[i + 3U] = (uint8_t)(tmp >> 24U);
+    }
+}
