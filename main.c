@@ -292,6 +292,7 @@ Game_State current_game_state = IDLE;
 uint32_t top_scores[3] = {0, 0, 0};
 
 volatile uint32_t lcd_timer = 0;
+volatile uint32_t g_ms = 0;
 volatile bool poll_ready = false;
 volatile bool  button_pressed = false;
 volatile bool is_calibrated = false; //TODO: implement w/ToF logic
@@ -598,7 +599,19 @@ static void print_grid(const VL53L7CX_ResultsData *res)
 }
 #endif
 /* ==================== end functions sensor code ========================= */
+/* button defines */
+#define BTN_PORT XMC_GPIO_PORT0
+#define BTN_PIN 12U
+#define BTN_CONFIRM_MS 20U
+#define BTN_RELEASE_MS 20U
+typedef enum {
+    BTN_IDLE,
+    BTN_PENDING,
+    BTN_HELD
+} btn_state_t;
 
+static volatile btn_state_t btn_state = BTN_IDLE;
+static volatile uint32_t btn_t;
 
 /***********************************************************************************
  *       Forward declarations
@@ -635,6 +648,8 @@ extern "C" {     /* Make sure we have C-declarations in C++ programs */
     static void recover_sensor(void);
 
 
+    /* button functions*/
+    bool button_pressed_func(void);
 #ifdef __cplusplus
 }
 #endif
@@ -703,6 +718,7 @@ static const U8 usb_hid_keyboard_report[] = {
 // ============================================================================
 void SysTick_Handler(void) {
     /* Only keep track of in-game duration */
+    g_ms++;
     if(current_game_state == RUNNING) {
         lcd_timer++;
         sensor_timer++;
@@ -718,7 +734,7 @@ void SysTick_Handler(void) {
 // ============================================================================
 // ERU Interrupt Handler (Fires when button is pressed)
 // ============================================================================
-bool button_pressed(void)
+bool button_pressed_func(void)
 {
     if (btn_state == BTN_IDLE) return false;      // fast path
 
