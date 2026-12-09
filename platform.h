@@ -9,7 +9,7 @@
 #include "xmc_common.h"
 
 /* Must match the configured USIC I2C channel and board pin assignments. */
-#define VL53L0X_I2C_CHANNEL XMC_USIC2_CH0
+#define VL53L0X_I2C_CHANNEL XMC_I2C2_CH0
 
 #ifndef VL53_SDA_PORT
 #define VL53_SDA_PORT XMC_GPIO_PORT5

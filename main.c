@@ -54,6 +54,7 @@
 #include <math.h>
 
 /* ToF sensor libraries */
+#include "platform.h"
 #include "vl53l0x_api.h"
 
 /* SPI headers for SysTick polling */
@@ -711,7 +712,7 @@ int main(void) {
 
     dev.I2cDevAddr = 0x52U;
     dev.comms_type = I2C;
-    dev.comms_speed_khz = 400U;
+    dev.comms_speed_khz = 100U;
     bool retry_with_reset = false;
     while (!sensor_initialize(retry_with_reset)) {
         printf("VL53L0X initialization failed; retrying\n");
@@ -1145,6 +1146,79 @@ static bool sensor_call_ok(VL53L0X_Error status)
            (VL53L0X_Platform_HasError() == 0U);
 }
 
+/* ST's VL53L0X_ResetDevice() polls the model-ID register without a timeout.
+ * Keep recovery bounded so a missing or nonresponsive sensor cannot hang
+ * inside the vendor API. */
+static bool sensor_reset_bounded(void)
+{
+    VL53L0X_Error status;
+    uint8_t model_id = 0xFFU;
+    bool reset_seen = false;
+
+    VL53L0X_Platform_ClearError();
+    status = VL53L0X_WrByte(&dev,
+                            VL53L0X_REG_SOFT_RESET_GO2_SOFT_RESET_N,
+                            0x00U);
+    if (!sensor_call_ok(status)) {
+        printf("VL53L0X reset assertion failed: %d\n", (int)status);
+        return false;
+    }
+
+    for (uint32_t tries = 0U; tries < 100U; tries++) {
+        VL53L0X_Platform_ClearError();
+        status = VL53L0X_RdByte(&dev,
+                                VL53L0X_REG_IDENTIFICATION_MODEL_ID,
+                                &model_id);
+        if (!sensor_call_ok(status)) {
+            printf("VL53L0X reset polling failed: %d\n", (int)status);
+            return false;
+        }
+        if (model_id == 0U) {
+            reset_seen = true;
+            break;
+        }
+        XMC_Delay(1U);
+    }
+    if (!reset_seen) {
+        printf("VL53L0X reset assertion timed out\n");
+        return false;
+    }
+
+    XMC_Delay(1U);
+    VL53L0X_Platform_ClearError();
+    status = VL53L0X_WrByte(&dev,
+                            VL53L0X_REG_SOFT_RESET_GO2_SOFT_RESET_N,
+                            0x01U);
+    if (!sensor_call_ok(status)) {
+        printf("VL53L0X reset release failed: %d\n", (int)status);
+        return false;
+    }
+
+    bool booted = false;
+    for (uint32_t tries = 0U; tries < 100U; tries++) {
+        VL53L0X_Platform_ClearError();
+        status = VL53L0X_RdByte(&dev,
+                                VL53L0X_REG_IDENTIFICATION_MODEL_ID,
+                                &model_id);
+        if (!sensor_call_ok(status)) {
+            printf("VL53L0X boot polling failed: %d\n", (int)status);
+            return false;
+        }
+        if (model_id != 0U) {
+            booted = true;
+            break;
+        }
+        XMC_Delay(1U);
+    }
+    if (!booted) {
+        printf("VL53L0X boot timed out after reset\n");
+        return false;
+    }
+
+    PALDevDataSet(&dev, PalState, VL53L0X_STATE_POWERDOWN);
+    return true;
+}
+
 static bool sensor_initialize(bool reset_sensor)
 {
     VL53L0X_Error status;
@@ -1159,9 +1233,7 @@ static bool sensor_initialize(bool reset_sensor)
             return false;
         }
         VL53L0X_Platform_ClearError();
-        status = VL53L0X_ResetDevice(&dev);
-        if (!sensor_call_ok(status)) {
-            printf("VL53L0X reset failed: %d\n", (int)status);
+        if (!sensor_reset_bounded()) {
             return false;
         }
     }

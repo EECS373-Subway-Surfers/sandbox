@@ -33,7 +33,7 @@
 /* ------------------------------------------------------------------------ */
 
 #ifndef VL53_I2C_CH
-#define VL53_I2C_CH            XMC_I2C2_CH0     /* USIC2_CH0 */
+#define VL53_I2C_CH            VL53L0X_I2C_CHANNEL /* USIC2_CH0 */
 #endif
 
 #define VL53_I2C_TIMEOUT_MS    10U              /* per-byte / per-flag timeout    */
@@ -379,6 +379,77 @@ VL53L0X_Error VL53L0X_ReadMulti(VL53L0X_DEV Dev, uint8_t index,
         return VL53L0X_ERROR_CONTROL_INTERFACE;
     }
     return VL53L0X_ERROR_NONE;
+}
+
+VL53L0X_Error VL53L0X_WrByte(VL53L0X_DEV Dev, uint8_t index, uint8_t data)
+{
+    return VL53L0X_WriteMulti(Dev, index, &data, 1U);
+}
+
+VL53L0X_Error VL53L0X_WrWord(VL53L0X_DEV Dev, uint8_t index, uint16_t data)
+{
+    uint8_t bytes[2];
+
+    /* VL53L0X multi-byte register values are transferred most-significant
+     * byte first. */
+    bytes[0] = (uint8_t)(data >> 8);
+    bytes[1] = (uint8_t)data;
+    return VL53L0X_WriteMulti(Dev, index, bytes, sizeof(bytes));
+}
+
+VL53L0X_Error VL53L0X_WrDWord(VL53L0X_DEV Dev, uint8_t index, uint32_t data)
+{
+    uint8_t bytes[4];
+
+    bytes[0] = (uint8_t)(data >> 24);
+    bytes[1] = (uint8_t)(data >> 16);
+    bytes[2] = (uint8_t)(data >> 8);
+    bytes[3] = (uint8_t)data;
+    return VL53L0X_WriteMulti(Dev, index, bytes, sizeof(bytes));
+}
+
+VL53L0X_Error VL53L0X_RdByte(VL53L0X_DEV Dev, uint8_t index, uint8_t *data)
+{
+    return VL53L0X_ReadMulti(Dev, index, data, 1U);
+}
+
+VL53L0X_Error VL53L0X_RdWord(VL53L0X_DEV Dev, uint8_t index, uint16_t *data)
+{
+    uint8_t bytes[2];
+    VL53L0X_Error status = VL53L0X_ReadMulti(Dev, index, bytes, sizeof(bytes));
+
+    if (status == VL53L0X_ERROR_NONE) {
+        *data = ((uint16_t)bytes[0] << 8) | (uint16_t)bytes[1];
+    }
+    return status;
+}
+
+VL53L0X_Error VL53L0X_RdDWord(VL53L0X_DEV Dev, uint8_t index, uint32_t *data)
+{
+    uint8_t bytes[4];
+    VL53L0X_Error status = VL53L0X_ReadMulti(Dev, index, bytes, sizeof(bytes));
+
+    if (status == VL53L0X_ERROR_NONE) {
+        *data = ((uint32_t)bytes[0] << 24) |
+                ((uint32_t)bytes[1] << 16) |
+                ((uint32_t)bytes[2] << 8) |
+                (uint32_t)bytes[3];
+    }
+    return status;
+}
+
+VL53L0X_Error VL53L0X_UpdateByte(VL53L0X_DEV Dev, uint8_t index,
+                                 uint8_t AndData, uint8_t OrData)
+{
+    uint8_t data;
+    VL53L0X_Error status = VL53L0X_RdByte(Dev, index, &data);
+
+    if (status != VL53L0X_ERROR_NONE) {
+        return status;
+    }
+
+    data = (uint8_t)((data & AndData) | OrData);
+    return VL53L0X_WrByte(Dev, index, data);
 }
 
 VL53L0X_Error VL53L0X_PollingDelay(VL53L0X_DEV Dev)
