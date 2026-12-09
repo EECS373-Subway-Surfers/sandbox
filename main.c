@@ -470,7 +470,12 @@ static void gesture_update(const frame_t *f)
                 baseline        = med;
                 calibrated      = true;
                 calibrated_flag = 1U;
-                hist_n          = 0U;
+                /* Pre-fill history with baseline so jump detector is ready
+                 * immediately — without this there is a ~400ms blind spot
+                 * after calibration while hist_n fills to HIST_LEN. */
+                for (uint32_t i = 0U; i < HIST_LEN; i++) { z_hist[i] = baseline; }
+                hist_n     = HIST_LEN;
+                hist_index = 0U;
                 current_baseline_mm = baseline;
                 XMC_GPIO_SetOutputLow(CYBSP_USER_LED1_PORT, CYBSP_USER_LED1_PIN);
                 XMC_GPIO_SetOutputLow(CYBSP_USER_LED2_PORT, CYBSP_USER_LED2_PIN);
