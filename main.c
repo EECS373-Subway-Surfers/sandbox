@@ -131,7 +131,7 @@
 #define JUMP_ABOVE_BASE_MM  45.0f  /* must also end this far ABOVE standing height.
                                       Small hops missed -> lower this first.
                                       Random false jumps while walking -> raise.  */
-#define JUMP_ABOVE_BASE_AFTER_CROUCH_MM 100.0f
+#define JUMP_ABOVE_BASE_AFTER_CROUCH_MM 70.0f
                                    /* Standing up from a crouch usually
                                       overshoots your calibrated height a little, so
                                       this stops it counting as a jump. A real jump
@@ -507,6 +507,10 @@ static void gesture_update(const frame_t *f)
         if (dev > -CROUCH_RELEASE_MM) {
             crouched = false;
             XMC_GPIO_SetOutputLow(CYBSP_USER_LED2_PORT, CYBSP_USER_LED2_PIN);
+            /* Clear the crouch dip from history so it can't act as a
+             * false pre-jump dip after the standup_lock expires. */
+            for (uint32_t i = 0U; i < HIST_LEN; i++) { z_hist[i] = h; }
+            hist_index = 0U;
         }
     } else if ((cooldown == 0U) && (dev <= -CROUCH_DROP_MM)) {
         crouch_n++;
