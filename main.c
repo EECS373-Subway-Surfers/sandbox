@@ -121,7 +121,7 @@
                                     Too many false crouches -> raise.
                                       Crouches not detected   -> lower.          */
 #define CROUCH_RELEASE_MM   50.0f /* back within this of standing = stood up    */
-#define CROUCH_CONFIRM_MS   90    /* must stay low this long. Raise this if the
+#define CROUCH_CONFIRM_MS   40    /* must stay low this long. Raise this if the
                                       dip BEFORE a jump gets reported as a crouch */
 
 /* ---- Jump -------------------------------------------------------------- */
@@ -506,7 +506,8 @@ static void gesture_update(const frame_t *f)
         }
     }
 
-    const float dev = h - baseline;   /* negative = lower than standing */
+    const float dev     = h     - baseline;   /* smoothed — used for release, baseline adaptation */
+    const float dev_raw = h_raw - baseline;   /* unsmoothed — used for fast crouch onset */
     current_dev_mm = dev;
 
     /* ---- crouch / stand up ---- */
@@ -519,14 +520,14 @@ static void gesture_update(const frame_t *f)
             for (uint32_t i = 0U; i < HIST_LEN; i++) { z_hist[i] = h; }
             hist_index = 0U;
         }
-    } else if ((cooldown == 0U) && (dev <= -CROUCH_DROP_MM)) {
+    } else if ((cooldown == 0U) && (dev_raw <= -CROUCH_DROP_MM)) {
         crouch_n++;
         if (crouch_n >= CROUCH_CONFIRM_FRAMES) {
             crouched = true;
             crouch_n = 0U;
             NVIC_SetPendingIRQ(CROUCH_IRQn);   /* -> ERU1_1_IRQHandler: crouch = true */
         }
-    } else if ( dev > -(CROUCH_DROP_MM * 0.5f)){
+    } else if (dev_raw > -(CROUCH_DROP_MM * 0.5f)) {
         crouch_n = 0U;
     }
 
