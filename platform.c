@@ -37,10 +37,19 @@
 #define VL53_I2C_CH            XMC_I2C2_CH0     /* USIC2_CH0 */
 #endif
 
-#define VL53_I2C_CHUNK         2048U            /* data bytes per I2C transaction */
+#define VL53_I2C_CHUNK         256U            /* data bytes per I2C transaction */
 #define VL53_I2C_TIMEOUT_MS    10U              /* per-byte / per-flag timeout    */
 #define VL53_RECOVER_CLOCKS    9U               /* SCL pulses for bus recovery    */
 #define VL53_RECOVER_HALF_US   5U               /* ~100 kHz while recovering      */
+
+/* defines for disabling some stuff */
+#define VL53L7CX_DISABLE_AMBIENT_PER_SPAD
+#define VL53L7CX_DISABLE_NB_SPADS_ENABLED
+#define VL53L7CX_DISABLE_NB_TARGET_DETECTED
+#define VL53L7CX_DISABLE_SIGNAL_PER_SPAD
+#define VL53L7CX_DISABLE_RANGE_SIGMA_MM
+#define VL53L7CX_DISABLE_REFLECTANCE_PERCENT
+#define VL53L7CX_DISABLE_MOTION_INDICATOR
 
 /* Optional control pins.
  * If left undefined, Reset_Sensor() just does a delay (LPn assumed pulled up). */

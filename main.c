@@ -79,7 +79,7 @@
 #define PRINT_GRID      0   /* 1 = print the distance grid every frame (mm).
                                Detection keeps running while this is on.
                                Set to 0 for a clean JUMP/CROUCH-only console. */
-#define PRINT_STATUS    0   /* 1 = print one line per frame: height, baseline,
+#define PRINT_STATUS    1   /* 1 = print one line per frame: height, baseline,
                                deviation. VERY useful when tuning thresholds. */
 
 /* ---- Sensor mode ------------------------------------------------------- */
@@ -87,11 +87,11 @@
  * fast jumps (a jump in the air is only ~0.4-0.5 s = ~6 frames at 15 Hz, but
  * ~25 frames at 60 Hz). If you use 4x4, set PRINT_GRID to 0 (the UART can't
  * print that fast). All timings below are in ms, so they adapt automatically. */
-#define USE_4X4         1
+#define USE_4X4         0
 
 /* ---- Which zones count ------------------------------------------------- */
 #define MIN_DIST_MM         150   /* ignore readings closer than this           */
-#define MAX_DIST_MM         2500  /* ignore readings farther than this          */
+#define MAX_DIST_MM         4000  /* ignore readings farther than this          */
 #define MIN_VALID_ZONES     (ZONES * 3U) / 8U    /* need at least this many good zones in a
                                      frame or frame is skipped. Lower it if
                                      you get lots of "no ground" on dark floors */
@@ -115,32 +115,32 @@
                                      (also happens if the sensor is covered or
                                      closer than MIN_DIST_MM to something)       */
 /* ---- Crouch ------------------------------------------------------------ */
-#define CROUCH_DROP_MM      90.0f /* how far BELOW standing counts as a crouch.
+#define CROUCH_DROP_MM      60.0f /* how far BELOW standing counts as a crouch.
                                     Too many false crouches -> raise.
                                       Crouches not detected   -> lower.          */
-#define CROUCH_RELEASE_MM   100.0f /* back within this of standing = stood up    */
-#define CROUCH_CONFIRM_MS   120    /* must stay low this long. Raise this if the
+#define CROUCH_RELEASE_MM   50.0f /* back within this of standing = stood up    */
+#define CROUCH_CONFIRM_MS   90    /* must stay low this long. Raise this if the
                                       dip BEFORE a jump gets reported as a crouch */
 
 /* ---- Jump -------------------------------------------------------------- */
-#define JUMP_LOOKBACK_MS    400    /* window used to find the pre-jump dip.
+#define JUMP_LOOKBACK_MS    300    /* window used to find the pre-jump dip.
                                       Longer = catches slower wind-ups.          */
-#define JUMP_RISE_MM        60.0f /* rise from the lowest point (the dip) in the
+#define JUMP_RISE_MM        50.0f /* rise from the lowest point (the dip) in the
                                       window up to now. Jumps missed -> lower.
                                       False jumps -> raise.                       */
 #define JUMP_ABOVE_BASE_MM  45.0f  /* must also end this far ABOVE standing height.
                                       Small hops missed -> lower this first.
                                       Random false jumps while walking -> raise.  */
-#define JUMP_ABOVE_BASE_AFTER_CROUCH_MM 150.0f
+#define JUMP_ABOVE_BASE_AFTER_CROUCH_MM 100.0f
                                    /* Standing up from a crouch usually
                                       overshoots your calibrated height a little, so
                                       this stops it counting as a jump. A real jump
                                       out of a crouch still clears it.
                                       Stand-up still reads as JUMP -> raise this.
                                       Jumps from a crouch missed   -> lower this.  */
-#define STANDUP_LOCKOUT_MS  800    /* how long the stricter rule above stays active
+#define STANDUP_LOCKOUT_MS  300    /* how long the stricter rule above stays active
                                       after you stand up from a crouch            */
-#define JUMP_COOLDOWN_MS    700    /* ignore everything after a jump so the landing
+#define JUMP_COOLDOWN_MS    150    /* ignore everything after a jump so the landing
                                       squat is not reported as a crouch           */
 
 /* ---- Baseline drift ---------------------------------------------------- */
@@ -510,7 +510,7 @@ static void gesture_update(const frame_t *f)
             crouch_n = 0U;
             NVIC_SetPendingIRQ(CROUCH_IRQn);   /* -> ERU1_1_IRQHandler: crouch = true */
         }
-    } else {
+    } else if ( dev > -(CROUCH_DROP_MM * 0.5f)){
         crouch_n = 0U;
     }
 
@@ -522,7 +522,7 @@ static void gesture_update(const frame_t *f)
     }
 
     /* ---- re-arm the jump detector once you are back near standing ---- */
-    if ((!jump_armed) && (cooldown == 0U) && (dev < (JUMP_ABOVE_BASE_MM * 0.5f))) {
+    if ((!jump_armed) && (cooldown == 0U)) {
         jump_armed = true;
     }
 
@@ -755,12 +755,12 @@ int main(void) {
     cy_rslt_t result;
  
     /* Initialize the device and board peripherals */
-    result = cybsp_init() ;
+       result = cybsp_init() ;
     if (result != CY_RSLT_SUCCESS)
     {
         CY_ASSERT(0);
     }
-
+ 
     // check SystemCoreClock matches the actual 144 MHz clock speed
     SystemCoreClockUpdate();
 
