@@ -142,7 +142,7 @@
                                       Jumps from a crouch missed   -> lower this.  */
 #define STANDUP_LOCKOUT_MS  300    /* how long the stricter rule above stays active
                                       after you stand up from a crouch            */
-#define JUMP_COOLDOWN_MS    500    /* ignore everything after a jump so the landing
+#define JUMP_COOLDOWN_MS    400    /* ignore everything after a jump so the landing
                                       squat is not reported as a crouch           */
 
 /* ---- Baseline drift ---------------------------------------------------- */
