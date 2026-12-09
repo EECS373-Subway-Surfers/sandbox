@@ -762,14 +762,11 @@ bool button_pressed_func(void)
 }
 
 void ERU0_1_IRQHandler(void) {
-    printf("\nbutton pressed!\n\n");
-    button_pressed = true;
     NVIC_ClearPendingIRQ(ERU0_1_IRQn);
     if (btn_state == BTN_IDLE) {
         btn_t = g_ms;
         btn_state = BTN_PENDING;
     }
-
 }
 
 /* ToF interrupt handler */
@@ -900,7 +897,7 @@ int main(void) {
         }
 
         // Handle button presses for each game state
-        if(button_pressed){
+        if(button_pressed_func()){
             if(current_game_state == IDLE) {
                 /* Button pressed during IDLE means the user is ready for game to begin calibration */
                 /* We enter calibration mode before counting down to RUNNING */
@@ -934,7 +931,6 @@ int main(void) {
                 // usbd_hid_keyboard_task(KEY_SPACE);
                 // current_game_state = RUNNING;
             }
-            button_pressed = false;
         }
 
         if(current_game_state == CALIBRATE) {
