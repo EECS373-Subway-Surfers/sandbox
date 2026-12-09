@@ -79,8 +79,10 @@
 #define PRINT_GRID      0   /* 1 = print the distance grid every frame (mm).
                                Detection keeps running while this is on.
                                Set to 0 for a clean JUMP/CROUCH-only console. */
-#define PRINT_STATUS    1   /* 1 = print one line per frame: height, baseline,
-                               deviation. VERY useful when tuning thresholds. */
+#define PRINT_STATUS    0   /* 1 = print one line per frame: height, baseline,
+                               deviation. VERY useful when tuning thresholds.
+                               Keep OFF during gameplay: ~4ms of blocking UART
+                               per frame eats most of the 16.7ms budget.       */
 
 /* ---- Sensor mode ------------------------------------------------------- */
 /* 8x8 @ 15 Hz = more detail, slower.  4x4 @ 60 Hz = much better for catching
@@ -140,7 +142,7 @@
                                       Jumps from a crouch missed   -> lower this.  */
 #define STANDUP_LOCKOUT_MS  300    /* how long the stricter rule above stays active
                                       after you stand up from a crouch            */
-#define JUMP_COOLDOWN_MS    150    /* ignore everything after a jump so the landing
+#define JUMP_COOLDOWN_MS    500    /* ignore everything after a jump so the landing
                                       squat is not reported as a crouch           */
 
 /* ---- Baseline drift ---------------------------------------------------- */
@@ -184,8 +186,10 @@
 #define CROUCH_IRQn             ERU1_1_IRQn
 #define JUMP_IRQ_PRIORITY       10U
 #define CROUCH_IRQ_PRIORITY     10U
-#define SENSOR_POLL_INTERVAL_MS 10U
-#define SENSOR_FRAME_TIMEOUT_MS 1000U
+#define SENSOR_POLL_INTERVAL_MS   10U
+#define SENSOR_FRAME_TIMEOUT_MS   1000U
+#define SENSOR_RECOVER_MAX_TRIES  15U
+#define SENSOR_RECOVER_DELAY_MS   2000U
 
 /* Flags set by the interrupts, cleared by application code */
 volatile bool jump   = false;
@@ -204,6 +208,7 @@ volatile uint8_t  calibrated_flag     = 0;
 static VL53L7CX_Configuration dev;
 static VL53L7CX_ResultsData   results;
 static bool sensor_fault = false;
+static bool sensor_dead  = false;   /* set after all recovery attempts exhausted */
 /* ==================== end defs sensor code ========================= */
 
 /* ----------------- ENDING DEFINITIONS FOR TOF SENSOR -------------------------- */
@@ -713,10 +718,41 @@ void SysTick_Handler(void) {
 // ============================================================================
 // ERU Interrupt Handler (Fires when button is pressed)
 // ============================================================================
+bool button_pressed(void)
+{
+    if (btn_state == BTN_IDLE) return false;      // fast path
+
+    uint32_t now = g_ms;
+    bool low = (XMC_GPIO_GetInput(BTN_PORT, BTN_PIN) == 0U);
+
+    if (btn_state == BTN_PENDING) {
+        if ((now - btn_t) >= BTN_CONFIRM_MS) {
+            if (low) {                            // still low: real press
+                btn_state = BTN_HELD;
+                btn_t = now;
+                return true;
+            }
+            btn_state = BTN_IDLE;                 // was a glitch
+        }
+    } else { // BTN_HELD: wait for a clean release
+        if (low) {
+            btn_t = now;                          // still down, restart timer
+        } else if ((now - btn_t) >= BTN_RELEASE_MS) {
+            btn_state = BTN_IDLE;                 // re-armed
+        }
+    }
+    return false;
+}
+
 void ERU0_1_IRQHandler(void) {
     printf("\nbutton pressed!\n\n");
     button_pressed = true;
     NVIC_ClearPendingIRQ(ERU0_1_IRQn);
+    if (btn_state == BTN_IDLE) {
+        btn_t = g_ms;
+        btn_state = BTN_PENDING;
+    }
+
 }
 
 /* ToF interrupt handler */
@@ -837,7 +873,7 @@ int main(void) {
 
 
     while(1){
-        if (sensor_fault) {
+        if (sensor_fault && !sensor_dead) {
             recover_sensor();
         }
 
@@ -864,7 +900,7 @@ int main(void) {
                 printf("\nSPACE: power-up\n\n");
                 usbd_hid_keyboard_task(KEY_SPACE);
             }
-            else if ((current_game_state == PAUSED) && !sensor_fault) {
+            else if ((current_game_state == PAUSED) && !sensor_fault && !sensor_dead) {
                 /* Button pressed during paused means resume game */
                 current_game_state = RUNNING;
                 printf("\nSPACE: resuming game \n\n");
@@ -1226,6 +1262,15 @@ static bool sensor_initialize(void)
     uint8_t is_alive = 0U;
     uint8_t ready = 0U;
 
+    /* Unstick the I2C bus in case the MCU was reset mid-transaction
+     * (sensor holds SDA low waiting for clock pulses it will never get). */
+    (void)VL53L7CX_Platform_BusRecover();
+
+    /* Stop any ranging left over from a previous session so vl53l7cx_init
+     * can re-upload its firmware cleanly. Ignore the return value — if the
+     * sensor was already idle this will just NACK. */
+    (void)vl53l7cx_stop_ranging(&dev);
+
     (void)VL53L7CX_Reset_Sensor(&dev.platform);
 
     VL53L7CX_Platform_ClearError();
@@ -1287,29 +1332,44 @@ static bool sensor_initialize(void)
 
 static void recover_sensor(void)
 {
-    printf("Sensor fault: pausing and retrying initialization\n");
-    while (!sensor_initialize()) {
-        XMC_Delay(500U);
+    printf("Sensor fault: attempting recovery\n");
+    for (uint32_t attempt = 0U; attempt < SENSOR_RECOVER_MAX_TRIES; attempt++) {
+        printf("Recovery attempt %u/%u\n",
+               (unsigned)(attempt + 1U), (unsigned)SENSOR_RECOVER_MAX_TRIES);
+        if (sensor_initialize()) {
+            sensor_fault = false;
+            sensor_frame_age_ms = 0U;
+            sensor_timer = 0U;
+            current_game_state = CALIBRATE;
+            printf("Sensor recovered; recalibrating\n");
+            return;
+        }
+        XMC_Delay(SENSOR_RECOVER_DELAY_MS);
     }
-
-    sensor_fault = false;
-    sensor_frame_age_ms = 0U;
-    sensor_timer = 0U;
-    current_game_state = CALIBRATE;
-    printf("Sensor recovered; recalibrating before resuming\n");
+    /* All attempts failed — sensor likely needs a power cycle. Mark it dead
+     * so the main loop stops retrying and the display stays on the error screen. */
+    sensor_dead = true;
+    printf("Sensor unrecoverable after %u attempts — power cycle required\n",
+           (unsigned)SENSOR_RECOVER_MAX_TRIES);
 }
 
 static bool read_sensor(void)
 {
+    static uint8_t s_err_count = 0U;
     uint8_t ready = 0U;
     uint8_t status;
 
     VL53L7CX_Platform_ClearError();
     status = vl53l7cx_check_data_ready(&dev, &ready);
     if (!sensor_call_ok(status)) {
-        printf("VL53L7CX ready check error: %u\n", status);
-        return false;
+        printf("VL53L7CX ready check error: %u (streak %u)\n", status, (unsigned)(s_err_count + 1U));
+        if (++s_err_count >= 3U) {
+            s_err_count = 0U;
+            return false;   /* 3 consecutive I2C errors — real fault */
+        }
+        return true;        /* transient glitch — keep trying next poll */
     }
+    s_err_count = 0U;
 
     if (ready != 0U) {
         frame_t f;
