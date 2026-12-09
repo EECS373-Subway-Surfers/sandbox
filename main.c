@@ -439,7 +439,8 @@ static void gesture_update(const frame_t *f)
     }
     invalid_n = 0U;
 
-    const float h = smooth_height(f->height_mm);
+    const float h_raw = f->height_mm;            /* unsmoothed — used for jump peak detection */
+    const float h     = smooth_height(h_raw);   /* smoothed  — used for history, crouch, baseline */
     current_height_mm = h;
 
     /* ---- calibration phase ---- */
@@ -550,7 +551,7 @@ static void gesture_update(const frame_t *f)
         const float above_needed = (standup_lock > 0U) ? JUMP_ABOVE_BASE_AFTER_CROUCH_MM
                                                         : JUMP_ABOVE_BASE_MM;
 
-        if (((h - lo) >= JUMP_RISE_MM) && (dev >= above_needed)) {
+        if (((h_raw - lo) >= JUMP_RISE_MM) && ((h_raw - baseline) >= above_needed)) {
             NVIC_SetPendingIRQ(JUMP_IRQn);     /* -> ERU1_0_IRQHandler: jump = true */
             jump_armed = false;
             cooldown   = JUMP_COOLDOWN_FRAMES;
