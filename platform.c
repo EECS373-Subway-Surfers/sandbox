@@ -1,17 +1,16 @@
 /**
- * platform.c - VL53L7CX ULD platform layer for XMC4700 (XMC peripheral library)
+ * platform.c - VL53L0X platform layer for XMC4700 (XMC peripheral library)
  *
  * Hang-proofing:
  *   - Every XMC_I2C_CH_Master* library call is preceded by tbuf_idle_wait().
  *     The library spins on the USIC transmit buffer with no timeout, so a
  *     stuck TBUF after a bus error used to hang the whole application.
  *   - i2c_abort() forces TBUF idle and clears flags after any failure.
- *   - VL53L7CX_Platform_BusRecover() clocks SCL to free a slave that holds
+ *   - VL53L0X_Platform_BusRecover() clocks SCL to free a slave that holds
  *     SDA low, sends a STOP, and restarts the I2C channel.
  *
  * Other design points:
- *   - Large writes are split into chunks; each chunk restarts with the 16-bit
- *     register address advanced by the chunk size (big-endian on the wire).
+ *   - VL53L0X transfers use an 8-bit register index, as required by its PAL.
  *   - Every wait on the I2C peripheral has a timeout.
  *   - WaitMs() is a real millisecond delay (DWT cycle counter).
  *
@@ -37,19 +36,9 @@
 #define VL53_I2C_CH            XMC_I2C2_CH0     /* USIC2_CH0 */
 #endif
 
-#define VL53_I2C_CHUNK         256U            /* data bytes per I2C transaction */
 #define VL53_I2C_TIMEOUT_MS    10U              /* per-byte / per-flag timeout    */
 #define VL53_RECOVER_CLOCKS    9U               /* SCL pulses for bus recovery    */
 #define VL53_RECOVER_HALF_US   5U               /* ~100 kHz while recovering      */
-
-/* defines for disabling some stuff */
-#define VL53L7CX_DISABLE_AMBIENT_PER_SPAD
-#define VL53L7CX_DISABLE_NB_SPADS_ENABLED
-#define VL53L7CX_DISABLE_NB_TARGET_DETECTED
-#define VL53L7CX_DISABLE_SIGNAL_PER_SPAD
-#define VL53L7CX_DISABLE_RANGE_SIGMA_MM
-#define VL53L7CX_DISABLE_REFLECTANCE_PERCENT
-#define VL53L7CX_DISABLE_MOTION_INDICATOR
 
 /* Optional control pins.
  * If left undefined, Reset_Sensor() just does a delay (LPn assumed pulled up). */
@@ -98,19 +87,6 @@ static void cyc_enable(void)
 static inline uint32_t timeout_cycles(void)
 {
     return (SystemCoreClock / 1000U) * VL53_I2C_TIMEOUT_MS;
-}
-
-uint8_t VL53L7CX_WaitMs(VL53L7CX_Platform *p_platform, uint32_t TimeMs)
-{
-    (void)p_platform;
-    cyc_enable();
-
-    const uint32_t cycles_per_ms = SystemCoreClock / 1000U;
-    while (TimeMs-- > 0U) {
-        const uint32_t t0 = DWT->CYCCNT;
-        while ((DWT->CYCCNT - t0) < cycles_per_ms) { /* spin */ }
-    }
-    return 0U;
 }
 
 static void delay_us(uint32_t us)
@@ -189,8 +165,8 @@ static void i2c_stop(void)
     }
 }
 
-/* START + address(W) + 16-bit register address (big-endian) */
-static uint8_t i2c_send_reg(uint8_t addr8, uint16_t reg)
+/* START + address(W) + 8-bit VL53L0X register index */
+static uint8_t i2c_send_reg(uint8_t addr8, uint8_t reg)
 {
     uint8_t st;
 
@@ -200,16 +176,12 @@ static uint8_t i2c_send_reg(uint8_t addr8, uint16_t reg)
     if (st != VL53_OK) { return st; }
 
     if (!tbuf_idle_wait()) { return VL53_ERR_TIMEOUT; }
-    XMC_I2C_CH_MasterTransmit(VL53_I2C_CH, (uint8_t)(reg >> 8));
-    st = i2c_wait(F_ACK);
-    if (st != VL53_OK) { return st; }
-
     if (!tbuf_idle_wait()) { return VL53_ERR_TIMEOUT; }
-    XMC_I2C_CH_MasterTransmit(VL53_I2C_CH, (uint8_t)(reg & 0xFFU));
+    XMC_I2C_CH_MasterTransmit(VL53_I2C_CH, reg);
     return i2c_wait(F_ACK);
 }
 
-static uint8_t i2c_write_chunk(uint8_t addr8, uint16_t reg,
+static uint8_t i2c_write_chunk(uint8_t addr8, uint8_t reg,
                                const uint8_t *data, uint32_t len)
 {
     uint8_t st;
@@ -233,7 +205,7 @@ static uint8_t i2c_write_chunk(uint8_t addr8, uint16_t reg,
     return st;
 }
 
-static uint8_t i2c_read_chunk(uint8_t addr8, uint16_t reg,
+static uint8_t i2c_read_chunk(uint8_t addr8, uint8_t reg,
                               uint8_t *data, uint32_t len)
 {
     uint8_t st;
@@ -308,7 +280,7 @@ static void scl_release_and_wait(void)
     }
 }
 
-uint8_t VL53L7CX_Platform_BusRecover(void)
+uint8_t VL53L0X_Platform_BusRecover(void)
 {
     cyc_enable();
 
@@ -370,113 +342,70 @@ uint8_t VL53L7CX_Platform_BusRecover(void)
 }
 
 /* ------------------------------------------------------------------------ */
-/* ULD platform API                                                         */
+/* VL53L0X platform API                                                     */
 /* ------------------------------------------------------------------------ */
 
-uint8_t VL53L7CX_WrMulti(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress,
-                         uint8_t *p_values, uint32_t size)
+#define VL53L0X_I2C_MAX_TRANSFER 64U
+
+VL53L0X_Error VL53L0X_WriteMulti(VL53L0X_DEV Dev, uint8_t index,
+                                 uint8_t *pdata, uint32_t count)
 {
-    uint32_t offset = 0U;
     cyc_enable();
-
-    while (offset < size) {
-        uint32_t n = size - offset;
-        if (n > VL53_I2C_CHUNK) { n = VL53_I2C_CHUNK; }
-
-        /* Address advances with every chunk: each transaction restarts at reg */
-        const uint8_t st = i2c_write_chunk((uint8_t)p_platform->address,
-                                           (uint16_t)(RegisterAddress + offset),
-                                           &p_values[offset], n);
-        if (st != VL53_OK) {
-            vl53_i2c_error = 1U;
-            printf("WrMulti FAIL ret=%u\n", st);
-            return st;
-        }
-        offset += n;
+    if (count > VL53L0X_I2C_MAX_TRANSFER) {
+        return VL53L0X_ERROR_INVALID_PARAMS;
     }
-    return 0U;
+
+    const uint8_t st = i2c_write_chunk(Dev->I2cDevAddr, index, pdata, count);
+    if (st != VL53_OK) {
+        vl53_i2c_error = 1U;
+        printf("VL53L0X WriteMulti FAIL ret=%u\n", st);
+        return VL53L0X_ERROR_CONTROL_INTERFACE;
+    }
+    return VL53L0X_ERROR_NONE;
 }
 
-uint8_t VL53L7CX_RdMulti(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress,
-                         uint8_t *p_values, uint32_t size)
+VL53L0X_Error VL53L0X_ReadMulti(VL53L0X_DEV Dev, uint8_t index,
+                                uint8_t *pdata, uint32_t count)
 {
-    uint32_t offset = 0U;
     cyc_enable();
-
-    while (offset < size) {
-        uint32_t n = size - offset;
-        if (n > VL53_I2C_CHUNK) { n = VL53_I2C_CHUNK; }
-
-        const uint8_t st = i2c_read_chunk((uint8_t)p_platform->address,
-                                          (uint16_t)(RegisterAddress + offset),
-                                          &p_values[offset], n);
-        if (st != VL53_OK) {
-            vl53_i2c_error = 1U;
-            printf("RdMulti FAIL ret=%u\n", st);
-            return st;
-        }
-        offset += n;
+    if (count > VL53L0X_I2C_MAX_TRANSFER) {
+        return VL53L0X_ERROR_INVALID_PARAMS;
     }
-    return 0U;
+
+    const uint8_t st = i2c_read_chunk(Dev->I2cDevAddr, index, pdata, count);
+    if (st != VL53_OK) {
+        vl53_i2c_error = 1U;
+        printf("VL53L0X ReadMulti FAIL ret=%u\n", st);
+        return VL53L0X_ERROR_CONTROL_INTERFACE;
+    }
+    return VL53L0X_ERROR_NONE;
 }
 
-uint8_t VL53L7CX_Platform_HasError(void)
+VL53L0X_Error VL53L0X_PollingDelay(VL53L0X_DEV Dev)
+{
+    (void)Dev;
+    XMC_Delay(1U);
+    return VL53L0X_ERROR_NONE;
+}
+
+VL53L0X_Error VL53L0X_LockSequenceAccess(VL53L0X_DEV Dev)
+{
+    (void)Dev;
+    return VL53L0X_ERROR_NONE;
+}
+
+VL53L0X_Error VL53L0X_UnlockSequenceAccess(VL53L0X_DEV Dev)
+{
+    (void)Dev;
+    return VL53L0X_ERROR_NONE;
+}
+
+uint8_t VL53L0X_Platform_HasError(void)
 {
     return vl53_i2c_error;
 }
 
-void VL53L7CX_Platform_ClearError(void)
+void VL53L0X_Platform_ClearError(void)
 {
     vl53_i2c_error = 0U;
-}
-
-uint8_t VL53L7CX_WrByte(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress,
-                        uint8_t value)
-{
-    return VL53L7CX_WrMulti(p_platform, RegisterAddress, &value, 1U);
-}
-
-uint8_t VL53L7CX_RdByte(VL53L7CX_Platform *p_platform, uint16_t RegisterAddress,
-                        uint8_t *p_value)
-{
-    return VL53L7CX_RdMulti(p_platform, RegisterAddress, p_value, 1U);
-}
-
-void VL53L7CX_SwapBuffer(uint8_t *buffer, uint16_t size)
-{
-    /* Reverses byte order of each 32-bit word (host is little-endian). */
-    for (uint32_t i = 0U; (i + 3U) < size; i += 4U) {
-        const uint32_t tmp = ((uint32_t)buffer[i]     << 24) |
-                             ((uint32_t)buffer[i + 1U] << 16) |
-                             ((uint32_t)buffer[i + 2U] << 8)  |
-                             ((uint32_t)buffer[i + 3U]);
-        memcpy(&buffer[i], &tmp, 4U);
-    }
-}
-
-#if defined(VL53_LPN_PORT) || defined(VL53_I2C_RST_PORT)
-static void gpio_out(XMC_GPIO_PORT_t *port, uint8_t pin, uint8_t high)
-{
-    const XMC_GPIO_CONFIG_t cfg = {
-        .mode         = XMC_GPIO_MODE_OUTPUT_PUSH_PULL,
-        .output_level = high ? XMC_GPIO_OUTPUT_LEVEL_HIGH : XMC_GPIO_OUTPUT_LEVEL_LOW
-    };
-    XMC_GPIO_Init(port, pin, &cfg);
-}
-#endif
-
-/* Call BEFORE vl53l7cx_init(). A reset wipes the uploaded firmware, so it must
- * be followed by a fresh init. */
-uint8_t VL53L7CX_Reset_Sensor(VL53L7CX_Platform *p_platform)
-{
-#ifdef VL53_I2C_RST_PORT
-    gpio_out(VL53_I2C_RST_PORT, VL53_I2C_RST_PIN, 0U);   /* I2C_RST low = normal */
-#endif
-#ifdef VL53_LPN_PORT
-    gpio_out(VL53_LPN_PORT, VL53_LPN_PIN, 0U);           /* LPn low = comms off  */
-    VL53L7CX_WaitMs(p_platform, 100U);
-    gpio_out(VL53_LPN_PORT, VL53_LPN_PIN, 1U);           /* LPn high = comms on  */
-#endif
-    VL53L7CX_WaitMs(p_platform, 100U);
-    return 0U;
 }

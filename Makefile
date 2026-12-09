@@ -94,7 +94,7 @@ SOURCES=
 
 # Like SOURCES, but for include directories. Value should be paths to
 # directories (without a leading -I).
-INCLUDES=
+INCLUDES=VL53L0X_1.0.4/Api/core/inc VL53L0X_1.0.4/Api/platform/inc
 
 # Add additional defines to the build process (without a leading -D).
 DEFINES=

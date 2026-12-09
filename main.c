@@ -54,11 +54,7 @@
 #include <math.h>
 
 /* ToF sensor libraries */
-#include "vl53l7cx_api.h"
-
-#ifndef VL53L7CX_NB_TARGET_PER_ZONE
-#define VL53L7CX_NB_TARGET_PER_ZONE 1U
-#endif
+#include "vl53l0x_api.h"
 
 /* SPI headers for SysTick polling */
 #include "xmc_spi.h"
@@ -76,32 +72,16 @@
 
 /* ============================== TUNING =================================== */
 /* ---- Output options ---------------------------------------------------- */
-#define PRINT_GRID      0   /* 1 = print the distance grid every frame (mm).
-                               Detection keeps running while this is on.
-                               Set to 0 for a clean JUMP/CROUCH-only console. */
 #define PRINT_STATUS    1   /* 1 = print one line per frame: height, baseline,
                                deviation. VERY useful when tuning thresholds. */
 
-/* ---- Sensor mode ------------------------------------------------------- */
-/* 8x8 @ 15 Hz = more detail, slower.  4x4 @ 60 Hz = much better for catching
- * fast jumps (a jump in the air is only ~0.4-0.5 s = ~6 frames at 15 Hz, but
- * ~25 frames at 60 Hz). If you use 4x4, set PRINT_GRID to 0 (the UART can't
- * print that fast). All timings below are in ms, so they adapt automatically. */
-#define USE_4X4         0
+/* VL53L0X single-zone ranging. The timing budget sets the sample period. */
+#define RANGING_HZ              15U
+#define MEASUREMENT_BUDGET_US   60000U
 
 /* ---- Which zones count ------------------------------------------------- */
 #define MIN_DIST_MM         150   /* ignore readings closer than this           */
 #define MAX_DIST_MM         4000  /* ignore readings farther than this          */
-#define MIN_VALID_ZONES     (ZONES * 3U) / 8U    /* need at least this many good zones in a
-                                     frame or frame is skipped. Lower it if
-                                     you get lots of "no ground" on dark floors */
-
-#define ZONE_ROW_FIRST      0U
-#define ZONE_ROW_LAST       (GRID - 1U)
-#define ZONE_COL_FIRST      0U
-#define ZONE_COL_LAST       (GRID - 1U)
-
-#define HEIGHT_PERCENTILE   70U
 #define SMOOTH_MEDIAN3      1     /* 1 = median-of-3 over time */
 
 /* ---- Calibration ------------------------------------------------------- */
@@ -152,17 +132,6 @@
 
 /* ==================== end of tuning ========================= */
 /* ==================== beginning sensor code ========================= */
-#if USE_4X4
-  #define GRID        4U
-  #define GRID_RES    VL53L7CX_RESOLUTION_4X4
-  #define RANGING_HZ  60U
-#else
-  #define GRID        8U
-  #define GRID_RES    VL53L7CX_RESOLUTION_8X8
-  #define RANGING_HZ  15U
-#endif
-
-#define ZONES  (GRID * GRID)
 
 /* Convert milliseconds to a number of frames (rounded up) */
 #define MS_TO_FRAMES(ms)   ((uint32_t)(((uint32_t)(ms) * RANGING_HZ + 999U) / 1000U))
@@ -201,8 +170,8 @@ volatile float    current_baseline_mm = 0.0f;  /* calibrated standing height    
 volatile float    current_dev_mm      = 0.0f;  /* height - baseline (+ up, - down)     */
 volatile uint8_t  calibrated_flag     = 0;
 
-static VL53L7CX_Configuration dev;
-static VL53L7CX_ResultsData   results;
+static VL53L0X_Dev_t dev;
+static VL53L0X_RangingMeasurementData_t results;
 static bool sensor_fault = false;
 /* ==================== end defs sensor code ========================= */
 
@@ -298,52 +267,27 @@ Controller_State_t previous_controller_state = {0};
 
 /* ==================== begin functions sensor code ========================= */
 
-/* ---- Step 1: reduce the frame to a single "height above ground" ------- */
+/* ---- Step 1: validate the sensor's single range measurement ------------ */
 typedef struct {
     bool  valid;
-    float height_mm;   /* percentile distance of valid zones */
-    uint8_t zones;     /* how many zones were valid      */
+    float height_mm;
+    uint8_t zones;     /* retained for the existing status print */
 } frame_t;
-static void analyse_frame(const VL53L7CX_ResultsData *res, frame_t *f)
+static void analyse_frame(const VL53L0X_RangingMeasurementData_t *res, frame_t *f)
 {
-    int16_t d[ZONES];
-    uint8_t n = 0U;
-
     f->valid = false;
     f->height_mm = 0.0f;
     f->zones = 0U;
 
-    for (uint8_t z = 0U; z < ZONES; z++) {
-        const uint8_t row = (uint8_t)(z / GRID);
-        const uint8_t col = (uint8_t)(z % GRID);
-        if ((row < ZONE_ROW_FIRST) || (row > ZONE_ROW_LAST) ||
-            (col < ZONE_COL_FIRST) || (col > ZONE_COL_LAST)) {
-            continue;                      /* zone masked out */
-        }
-        const uint16_t k  = (uint16_t)z * VL53L7CX_NB_TARGET_PER_ZONE;
-        const uint8_t  st = res->target_status[k];
-        const int16_t  dist = res->distance_mm[k];
-
-        /* status 5 and 9 = good measurement */
-        if (((st == 5U) || (st == 9U)) && (dist > MIN_DIST_MM) && (dist < MAX_DIST_MM)) {
-            /* insertion sort so d[] stays ordered; median is d[n/2] */
-            int16_t i = (int16_t)n;
-            while ((i > 0) && (d[i - 1] > dist)) {
-                d[i] = d[i - 1];
-                i--;
-            }
-            d[i] = dist;
-            n++;
-        }
-    }
-
-    f->zones = n;
-    if (n < MIN_VALID_ZONES) {
+    if ((res->RangeStatus != 0U) ||
+        (res->RangeMilliMeter <= MIN_DIST_MM) ||
+        (res->RangeMilliMeter >= MAX_DIST_MM)) {
         return;
     }
+
+    f->zones = 1U;
     f->valid = true;
-    const uint32_t idx = ((uint32_t)(n - 1U) * HEIGHT_PERCENTILE) / 100U;
-    f->height_mm = (float)d[idx];
+    f->height_mm = (float)res->RangeMilliMeter;
 }
 
 
@@ -570,18 +514,6 @@ static void gesture_update(const frame_t *f)
     current_baseline_mm = baseline;
 }
 
-#if PRINT_GRID
-static void print_grid(const VL53L7CX_ResultsData *res)
-{
-    for (uint8_t r = 0U; r < GRID; r++) {
-        for (uint8_t c = 0U; c < GRID; c++) {
-            printf("%5d", (int)res->distance_mm[(r * GRID + c) * VL53L7CX_NB_TARGET_PER_ZONE]);
-        }
-        printf("\n");
-    }
-    printf("\n");
-}
-#endif
 /* ==================== end functions sensor code ========================= */
 
 
@@ -608,14 +540,13 @@ extern "C" {     /* Make sure we have C-declarations in C++ programs */
 
     /* ToF Sensor */
     // int _write(int file, char *ptr, int len)
-    static void analyse_frame(const VL53L7CX_ResultsData *res, frame_t *f);
+    static void analyse_frame(const VL53L0X_RangingMeasurementData_t *res, frame_t *f);
     static void cal_reset_accumulators(void);
     static void calibrate_restart(void);
     static float smooth_height(float x);
     static void hist_push(float z);
     static void gesture_update(const frame_t *f);
-    static void print_grid(const VL53L7CX_ResultsData *res);
-    static bool sensor_initialize(void);
+    static bool sensor_initialize(bool reset_sensor);
     static bool read_sensor(void);
     static void recover_sensor(void);
 
@@ -778,9 +709,13 @@ int main(void) {
 
     /* -------------------------SENSOR INITIALIZATION---------------------------- */
 
-    dev.platform.address = 0x52;
-    while (!sensor_initialize()) {
-        printf("VL53L7CX initialization failed; retrying\n");
+    dev.I2cDevAddr = 0x52U;
+    dev.comms_type = I2C;
+    dev.comms_speed_khz = 400U;
+    bool retry_with_reset = false;
+    while (!sensor_initialize(retry_with_reset)) {
+        printf("VL53L0X initialization failed; retrying\n");
+        retry_with_reset = true;
         XMC_Delay(500U);
     }
 
@@ -1204,81 +1139,110 @@ void update_display(uint32_t time, uint32_t *top_scores){
     } //Game Over
 }
 
-static bool sensor_call_ok(uint8_t status)
+static bool sensor_call_ok(VL53L0X_Error status)
 {
-    return (status == VL53L7CX_STATUS_OK) &&
-           (VL53L7CX_Platform_HasError() == 0U);
+    return (status == VL53L0X_ERROR_NONE) &&
+           (VL53L0X_Platform_HasError() == 0U);
 }
 
-static bool sensor_initialize(void)
+static bool sensor_initialize(bool reset_sensor)
 {
-    uint8_t status;
-    uint8_t is_alive = 0U;
+    VL53L0X_Error status;
     uint8_t ready = 0U;
+    uint32_t ref_spad_count = 0U;
+    uint8_t is_aperture_spads = 0U;
+    uint8_t vhv_settings = 0U;
+    uint8_t phase_cal = 0U;
 
-    (void)VL53L7CX_Reset_Sensor(&dev.platform);
+    if (reset_sensor) {
+        if (VL53L0X_Platform_BusRecover() != 0U) {
+            return false;
+        }
+        VL53L0X_Platform_ClearError();
+        status = VL53L0X_ResetDevice(&dev);
+        if (!sensor_call_ok(status)) {
+            printf("VL53L0X reset failed: %d\n", (int)status);
+            return false;
+        }
+    }
 
-    VL53L7CX_Platform_ClearError();
-    status = vl53l7cx_is_alive(&dev, &is_alive);
-    if (!sensor_call_ok(status) || (is_alive == 0U)) {
-        printf("VL53L7CX probe failed (status %u, alive %u)\n", status, is_alive);
+    VL53L0X_Platform_ClearError();
+    status = VL53L0X_DataInit(&dev);
+    if (!sensor_call_ok(status)) {
+        printf("VL53L0X data initialization failed: %d\n", (int)status);
         return false;
     }
 
-    VL53L7CX_Platform_ClearError();
-    status = vl53l7cx_init(&dev);
+    VL53L0X_Platform_ClearError();
+    status = VL53L0X_StaticInit(&dev);
     if (!sensor_call_ok(status)) {
-        printf("VL53L7CX init failed: %u\n", status);
+        printf("VL53L0X static initialization failed: %d\n", (int)status);
         return false;
     }
 
-    VL53L7CX_Platform_ClearError();
-    status = vl53l7cx_set_resolution(&dev, GRID_RES);
+    VL53L0X_Platform_ClearError();
+    status = VL53L0X_PerformRefCalibration(&dev, &vhv_settings, &phase_cal);
     if (!sensor_call_ok(status)) {
-        printf("VL53L7CX resolution setup failed: %u\n", status);
+        printf("VL53L0X reference calibration failed: %d\n", (int)status);
         return false;
     }
 
-    VL53L7CX_Platform_ClearError();
-    status = vl53l7cx_set_ranging_frequency_hz(&dev, RANGING_HZ);
+    VL53L0X_Platform_ClearError();
+    status = VL53L0X_PerformRefSpadManagement(&dev, &ref_spad_count,
+                                               &is_aperture_spads);
     if (!sensor_call_ok(status)) {
-        printf("VL53L7CX frequency setup failed: %u\n", status);
+        printf("VL53L0X SPAD calibration failed: %d\n", (int)status);
         return false;
     }
 
-    VL53L7CX_Platform_ClearError();
-    status = vl53l7cx_start_ranging(&dev);
+    VL53L0X_Platform_ClearError();
+    status = VL53L0X_SetMeasurementTimingBudgetMicroSeconds(&dev,
+                                                            MEASUREMENT_BUDGET_US);
     if (!sensor_call_ok(status)) {
-        printf("VL53L7CX start-ranging failed: %u\n", status);
+        printf("VL53L0X timing setup failed: %d\n", (int)status);
+        return false;
+    }
+
+    VL53L0X_Platform_ClearError();
+    status = VL53L0X_SetDeviceMode(&dev, VL53L0X_DEVICEMODE_CONTINUOUS_RANGING);
+    if (!sensor_call_ok(status)) {
+        printf("VL53L0X mode setup failed: %d\n", (int)status);
+        return false;
+    }
+
+    VL53L0X_Platform_ClearError();
+    status = VL53L0X_StartMeasurement(&dev);
+    if (!sensor_call_ok(status)) {
+        printf("VL53L0X start-ranging failed: %d\n", (int)status);
         return false;
     }
 
     for (uint32_t tries = 0U; tries < 1000U; tries++) {
         ready = 0U;
-        VL53L7CX_Platform_ClearError();
-        status = vl53l7cx_check_data_ready(&dev, &ready);
+        VL53L0X_Platform_ClearError();
+        status = VL53L0X_GetMeasurementDataReady(&dev, &ready);
         if (!sensor_call_ok(status)) {
-            printf("VL53L7CX ready check failed: %u\n", status);
+            printf("VL53L0X ready check failed: %d\n", (int)status);
             return false;
         }
         if (ready != 0U) {
             sensor_frame_age_ms = 0U;
-            printf("VL53L7CX ready\n");
+            printf("VL53L0X ready\n");
             return true;
         }
         XMC_Delay(1U);
     }
 
-    printf("VL53L7CX first frame timed out\n");
-    VL53L7CX_Platform_ClearError();
-    (void)vl53l7cx_stop_ranging(&dev);
+    printf("VL53L0X first frame timed out\n");
+    VL53L0X_Platform_ClearError();
+    (void)VL53L0X_StopMeasurement(&dev);
     return false;
 }
 
 static void recover_sensor(void)
 {
     printf("Sensor fault: pausing and retrying initialization\n");
-    while (!sensor_initialize()) {
+    while (!sensor_initialize(true)) {
         XMC_Delay(500U);
     }
 
@@ -1294,19 +1258,27 @@ static bool read_sensor(void)
     uint8_t ready = 0U;
     uint8_t status;
 
-    VL53L7CX_Platform_ClearError();
-    status = vl53l7cx_check_data_ready(&dev, &ready);
+    VL53L0X_Platform_ClearError();
+    status = VL53L0X_GetMeasurementDataReady(&dev, &ready);
     if (!sensor_call_ok(status)) {
-        printf("VL53L7CX ready check error: %u\n", status);
+        printf("VL53L0X ready check error: %d\n", (int)status);
         return false;
     }
 
     if (ready != 0U) {
         frame_t f;
-        VL53L7CX_Platform_ClearError();
-        status = vl53l7cx_get_ranging_data(&dev, &results);
+        VL53L0X_Platform_ClearError();
+        status = VL53L0X_GetRangingMeasurementData(&dev, &results);
         if (!sensor_call_ok(status)) {
-            printf("VL53L7CX ranging data error: %u\n", status);
+            printf("VL53L0X ranging data error: %d\n", (int)status);
+            return false;
+        }
+
+        VL53L0X_Platform_ClearError();
+        status = VL53L0X_ClearInterruptMask(
+            &dev, VL53L0X_REG_SYSTEM_INTERRUPT_GPIO_NEW_SAMPLE_READY);
+        if (!sensor_call_ok(status)) {
+            printf("VL53L0X interrupt clear error: %d\n", (int)status);
             return false;
         }
 
@@ -1314,16 +1286,13 @@ static bool read_sensor(void)
         analyse_frame(&results, &f);
         gesture_update(&f);
 
-        #if PRINT_GRID
-                print_grid(&results);
-        #endif
         #if PRINT_STATUS
                 printf("valid=%u zones=%u h=%d base=%d dev=%d\n",
                         (unsigned)f.valid, (unsigned)f.zones, (int)current_height_mm,
                         (int)current_baseline_mm, (int)current_dev_mm);
         #endif
     } else if (sensor_frame_age_ms >= SENSOR_FRAME_TIMEOUT_MS) {
-        printf("VL53L7CX frame timeout\n");
+        printf("VL53L0X frame timeout\n");
         return false;
     }
 
