@@ -51,6 +51,7 @@
 #include "xmc_spi.h"
 #include "xmc_gpio.h"
 #include "xmc_common.h"
+#include "xmc_ccu4.h"
 #include "USB.h"
 #include "USB_HID.h"
 #include "ili9488.h"
@@ -59,14 +60,9 @@
 #define VL53L7CX_NB_TARGET_PER_ZONE 1U
 #endif
 
-/* === Output options === */
+/* Sensor mode */
 
-#define PRINT_GRID   0  /* print distance grid every frame */
-#define PRINT_STATUS 0  /* print height/baseline/dev every frame (~4ms UART cost) */
-
-/* === Sensor mode === */
-
-#define USE_4X4 0  /* 4x4@60Hz for fast gestures, 8x8@15Hz for more detail */
+#define USE_4X4 0
 
 #if USE_4X4
   #define GRID       4U
@@ -80,7 +76,7 @@
 
 #define ZONES (GRID * GRID)
 
-/* === Tuning === */
+/* Tuning */
 
 #define MIN_DIST_MM                     150
 #define MAX_DIST_MM                     4000
@@ -97,7 +93,7 @@
 #define CAL_MIN_STEADY_PCT              70U
 #define LOST_MS                         2000
 
-/* CROUCH_RELEASE_MM must be < CROUCH_DROP_MM for correct hysteresis */
+/* CROUCH_RELEASE_MM must be < CROUCH_DROP_MM for hysteresis */
 #define CROUCH_DROP_MM                  60.0f
 #define CROUCH_RELEASE_MM               50.0f
 #define CROUCH_CONFIRM_MS               40
@@ -113,7 +109,7 @@
 #define BASELINE_ALPHA                  0.02f
 #define RESEED_MS                       3000
 
-/* === Derived constants === */
+/* Derived constants */
 
 #define MS_TO_FRAMES(ms) ((uint32_t)(((uint32_t)(ms) * RANGING_HZ + 999U) / 1000U))
 
@@ -126,28 +122,37 @@
 #define RESEED_FRAMES          MS_TO_FRAMES(RESEED_MS)
 #define HIST_LEN               (JUMP_LOOKBACK_FRAMES + 1U)
 
-/* === Gesture IRQ mapping === */
+/* Gesture IRQs */
 
 #define JUMP_IRQn           ERU1_0_IRQn
 #define CROUCH_IRQn         ERU1_1_IRQn
 #define JUMP_IRQ_PRIORITY   10U
 #define CROUCH_IRQ_PRIORITY 10U
 
-/* === Sensor timing === */
+/* Sensor timing */
 
 #define SENSOR_POLL_INTERVAL_MS  10U
 #define SENSOR_FRAME_TIMEOUT_MS  1000U
 #define SENSOR_RECOVER_MAX_TRIES 15U
 #define SENSOR_RECOVER_DELAY_MS  2000U
 
-/* === USB === */
+/* LCD timer — CCU4 module 0, slice 0, 1-second period */
+
+#define LCD_TIMER_MODULE     CCU40
+#define LCD_TIMER_SLICE      CCU40_CC40
+#define LCD_TIMER_SR_ID      XMC_CCU4_SLICE_SR_ID_0
+#define LCD_TIMER_IRQn       CCU40_0_IRQn
+#define LCD_TIMER_PRIORITY   15U
+#define LCD_TIMER_PRESCALER  12U  /* 2^12 = 4096 divider */
+
+/* USB */
 
 #define VENDOR_ID        0x058B
 #define PRODUCT_ID       0x0278
 #define INPUT_REPORT_SIZE 1
 #define VENDOR_PAGE_ID   0x12
 
-/* === Key codes === */
+/* Key codes */
 
 #define KEY_NONE  0
 #define KEY_ESC   1
@@ -158,26 +163,26 @@
 #define KEY_SPACE 6
 #define KEY_A     7
 
-/* === PlayStation SPI pins === */
+/* PlayStation SPI pins */
 
-#define PIN_MOSI 5   /* P0_5, orange wire  */
-#define PIN_MISO 4   /* P0_4, brown wire (needs pull-up) */
-#define PIN_SCLK 11  /* P0_11, blue wire   */
-#define PIN_CS   6   /* P0_6, yellow wire  */
+#define PIN_MOSI 5
+#define PIN_MISO 4
+#define PIN_SCLK 11
+#define PIN_CS   6
 #define PORT     0
 
 #define DDR_SPI_HW  XMC_USIC1_CH0
 #define DDR_CS_PIN  6U
 #define DDR_CS_PORT XMC_GPIO_PORT0
 
-/* === Button === */
+/* Button */
 
 #define BTN_PORT       XMC_GPIO_PORT0
 #define BTN_PIN        12U
 #define BTN_CONFIRM_MS 20U
 #define BTN_RELEASE_MS 20U
 
-/* === Types === */
+/* Types */
 
 typedef struct {
     bool    valid;
@@ -207,41 +212,39 @@ typedef enum {
     BTN_HELD
 } btn_state_t;
 
-/* === USB HID report descriptor === */
+/* USB HID report descriptor */
 
 static const U8 usb_hid_keyboard_report[] = {
-    /* Collection 1: Keyboard (Device -> PC) */
-    0x05, 0x01,        /* USAGE_PAGE (Generic Desktop)   */
-    0x09, 0x06,        /* USAGE (Keyboard)               */
-    0xA1, 0x01,        /* COLLECTION (Application)       */
-    0x85, 0x01,        /*   REPORT_ID (1)                */
-    0x05, 0x07,        /*   USAGE_PAGE (Keyboard/Keypad) */
-    0x09, 0x29,        /*   USAGE (Escape)      -> idx 1 */
-    0x09, 0x4F,        /*   USAGE (RightArrow)  -> idx 2 */
-    0x09, 0x50,        /*   USAGE (LeftArrow)   -> idx 3 */
-    0x09, 0x51,        /*   USAGE (DownArrow)   -> idx 4 */
-    0x09, 0x52,        /*   USAGE (UpArrow)     -> idx 5 */
-    0x09, 0x2C,        /*   USAGE (SpaceBar)    -> idx 6 */
-    0x09, 0x04,        /*   USAGE (A)           -> idx 7 */
-    0x15, 0x01,        /*   LOGICAL_MINIMUM (1)          */
-    0x25, 0x07,        /*   LOGICAL_MAXIMUM (7)          */
-    0x75, 0x08,        /*   REPORT_SIZE (8)              */
-    0x95, 0x01,        /*   REPORT_COUNT (1)             */
-    0x81, 0x00,        /*   INPUT (Data,Ary,Abs)         */
-    0xC0,              /* END_COLLECTION                  */
+    0x05, 0x01,
+    0x09, 0x06,
+    0xA1, 0x01,
+    0x85, 0x01,
+    0x05, 0x07,
+    0x09, 0x29,  /* Escape      -> idx 1 */
+    0x09, 0x4F,  /* RightArrow  -> idx 2 */
+    0x09, 0x50,  /* LeftArrow   -> idx 3 */
+    0x09, 0x51,  /* DownArrow   -> idx 4 */
+    0x09, 0x52,  /* UpArrow     -> idx 5 */
+    0x09, 0x2C,  /* SpaceBar    -> idx 6 */
+    0x09, 0x04,  /* A           -> idx 7 */
+    0x15, 0x01,
+    0x25, 0x07,
+    0x75, 0x08,
+    0x95, 0x01,
+    0x81, 0x00,
+    0xC0,
 
-    /* Collection 2: Vendor data (PC -> Device) */
-    0x06, 0x00, 0xFF,  /* USAGE_PAGE (Vendor 0xFF00)     */
-    0x09, 0x01,        /* USAGE (Vendor Usage 1)         */
-    0xA1, 0x01,        /* COLLECTION (Application)       */
-    0x85, 0x02,        /*   REPORT_ID (2)                */
-    0x09, 0x02,        /*   USAGE (Vendor Usage 2)       */
-    0x15, 0x00,        /*   LOGICAL_MINIMUM (0)          */
-    0x26, 0xFF, 0x00,  /*   LOGICAL_MAXIMUM (255)        */
-    0x75, 0x08,        /*   REPORT_SIZE (8)              */
-    0x95, 0x01,        /*   REPORT_COUNT (1)             */
-    0x91, 0x02,        /*   OUTPUT (Data,Var,Abs)        */
-    0xC0               /* END_COLLECTION                  */
+    0x06, 0x00, 0xFF,
+    0x09, 0x01,
+    0xA1, 0x01,
+    0x85, 0x02,
+    0x09, 0x02,
+    0x15, 0x00,
+    0x26, 0xFF, 0x00,
+    0x75, 0x08,
+    0x95, 0x01,
+    0x91, 0x02,
+    0xC0
 };
 
 static const USB_DEVICE_INFO device_info = {
@@ -252,9 +255,8 @@ static const USB_DEVICE_INFO device_info = {
     "12345678"
 };
 
-/* === Global state === */
+/* Global state */
 
-/* Sensor */
 static VL53L7CX_Configuration dev;
 static VL53L7CX_ResultsData   results;
 static bool sensor_fault = false;
@@ -273,20 +275,17 @@ volatile float    current_baseline_mm = 0.0f;
 volatile float    current_dev_mm      = 0.0f;
 volatile uint8_t  calibrated_flag     = 0;
 
-/* Game */
 static Game_State previous_game_state = -1;
 Game_State current_game_state = IDLE;
 uint32_t top_scores[3] = {0, 0, 0};
-volatile uint32_t lcd_timer  = 0;
-volatile uint32_t g_ms       = 0;
-volatile bool     poll_ready = false;
-volatile uint32_t game_time  = 0;
+volatile uint32_t g_ms             = 0;
+volatile bool     poll_ready       = false;
+volatile uint32_t game_time        = 0;
+volatile bool     lcd_update_ready = false;
 
-/* Controller */
 Controller_State_t current_controller_state  = {0};
 Controller_State_t previous_controller_state = {0};
 
-/* Gesture detection */
 static bool     calibrated = false;
 static float    baseline   = 0.0f;
 static float    cal_buf[CAL_FRAMES];
@@ -304,17 +303,13 @@ static bool     crouched     = false;
 static bool     jump_armed   = true;
 static uint32_t standup_lock = 0U;
 
-/* Button debounce */
 static volatile btn_state_t btn_state = BTN_IDLE;
 static volatile uint32_t    btn_t;
 
-/* USB */
 static USB_HID_HANDLE hid_instance_handle;
 static U8 ep_out_buffer[USB_HS_INT_MAX_PACKET_SIZE] __attribute__((aligned(4)));
 
-/* =========================================================================
- *  Sensor: frame analysis & gesture detection
- * ========================================================================= */
+/* Sensor: frame analysis & gesture detection */
 
 static void analyse_frame(const VL53L7CX_ResultsData *res, frame_t *f)
 {
@@ -420,7 +415,6 @@ static void gesture_update(const frame_t *f)
     const float h     = smooth_height(h_raw);
     current_height_mm = h;
 
-    /* Calibration phase */
     if (!calibrated) {
         cal_buf[cal_n++] = h;
 
@@ -447,14 +441,13 @@ static void gesture_update(const frame_t *f)
                 baseline        = med;
                 calibrated      = true;
                 calibrated_flag = 1U;
-                /* Pre-fill history so jump detector is ready immediately */
                 for (uint32_t i = 0U; i < HIST_LEN; i++) { z_hist[i] = baseline; }
                 hist_n     = HIST_LEN;
                 hist_index = 0U;
                 current_baseline_mm = baseline;
                 XMC_GPIO_SetOutputLow(CYBSP_USER_LED1_PORT, CYBSP_USER_LED1_PIN);
                 XMC_GPIO_SetOutputLow(CYBSP_USER_LED2_PORT, CYBSP_USER_LED2_PIN);
-                printf("Calibrated: standing height = %d mm. Ready!\n", (int)baseline);
+                printf("Calibrated: standing height = %d mm\n", (int)baseline);
             } else {
                 printf("Calibration: too much movement (%u%% steady), retrying...\n",
                        (unsigned)((steady * 100U) / cal_n));
@@ -464,7 +457,6 @@ static void gesture_update(const frame_t *f)
         return;
     }
 
-    /* Running: gesture detection */
     hist_push(h);
 
     if (cooldown > 0U) {
@@ -478,12 +470,10 @@ static void gesture_update(const frame_t *f)
     const float dev_raw = h_raw - baseline;
     current_dev_mm = dev;
 
-    /* Crouch / stand-up */
     if (crouched) {
         if (dev > -CROUCH_RELEASE_MM) {
             crouched = false;
             XMC_GPIO_SetOutputLow(CYBSP_USER_LED2_PORT, CYBSP_USER_LED2_PIN);
-            /* Flush history so the dip can't act as a false pre-jump dip */
             for (uint32_t i = 0U; i < HIST_LEN; i++) { z_hist[i] = h; }
             hist_index = 0U;
         }
@@ -498,19 +488,16 @@ static void gesture_update(const frame_t *f)
         crouch_n = 0U;
     }
 
-    /* Track recent crouch so stand-up doesn't read as a jump */
     if (crouched) {
         standup_lock = STANDUP_LOCKOUT_FRAMES;
     } else if (standup_lock > 0U) {
         standup_lock--;
     }
 
-    /* Re-arm jump detector */
     if ((!jump_armed) && (cooldown == 0U)) {
         jump_armed = true;
     }
 
-    /* Jump: rise from the dip (lowest point in lookback window) */
     if (jump_armed && (cooldown == 0U) && (hist_n >= HIST_LEN)) {
         float lo = z_hist[hist_index];
         for (uint32_t i = 1U; i < HIST_LEN; i++) {
@@ -536,7 +523,6 @@ static void gesture_update(const frame_t *f)
         }
     }
 
-    /* Baseline drift (frozen while crouched / mid-jump) */
     if ((!crouched) && jump_armed && (cooldown == 0U) && (standup_lock == 0U)) {
         if (fabsf(dev) < DEADBAND_MM) {
             baseline += BASELINE_ALPHA * dev;
@@ -552,22 +538,7 @@ static void gesture_update(const frame_t *f)
     current_baseline_mm = baseline;
 }
 
-#if PRINT_GRID
-static void print_grid(const VL53L7CX_ResultsData *res)
-{
-    for (uint8_t r = 0U; r < GRID; r++) {
-        for (uint8_t c = 0U; c < GRID; c++) {
-            printf("%5d", (int)res->distance_mm[(r * GRID + c) * VL53L7CX_NB_TARGET_PER_ZONE]);
-        }
-        printf("\n");
-    }
-    printf("\n");
-}
-#endif
-
-/* =========================================================================
- *  Sensor: I2C communication, init, recovery
- * ========================================================================= */
+/* Sensor: I2C communication, init, recovery */
 
 static bool sensor_call_ok(uint8_t status)
 {
@@ -659,7 +630,7 @@ static void recover_sensor(void)
         XMC_Delay(SENSOR_RECOVER_DELAY_MS);
     }
     sensor_dead = true;
-    printf("Sensor unrecoverable after %u attempts — power cycle required\n",
+    printf("Sensor unrecoverable after %u attempts\n",
            (unsigned)SENSOR_RECOVER_MAX_TRIES);
 }
 
@@ -693,15 +664,6 @@ static bool read_sensor(void)
         sensor_frame_age_ms = 0U;
         analyse_frame(&results, &f);
         gesture_update(&f);
-
-        #if PRINT_GRID
-            print_grid(&results);
-        #endif
-        #if PRINT_STATUS
-            printf("valid=%u zones=%u h=%d base=%d dev=%d\n",
-                    (unsigned)f.valid, (unsigned)f.zones, (int)current_height_mm,
-                    (int)current_baseline_mm, (int)current_dev_mm);
-        #endif
     } else if (sensor_frame_age_ms >= SENSOR_FRAME_TIMEOUT_MS) {
         printf("VL53L7CX frame timeout\n");
         return false;
@@ -710,9 +672,7 @@ static bool read_sensor(void)
     return true;
 }
 
-/* =========================================================================
- *  Button debounce
- * ========================================================================= */
+/* Button debounce */
 
 bool button_pressed_func(void)
 {
@@ -740,9 +700,7 @@ bool button_pressed_func(void)
     return false;
 }
 
-/* =========================================================================
- *  PlayStation controller (SPI)
- * ========================================================================= */
+/* PlayStation controller (SPI) */
 
 static uint8_t spi_transfer_byte(uint8_t tx_byte)
 {
@@ -782,9 +740,7 @@ void read_controller(Controller_State_t *state)
     }
 }
 
-/* =========================================================================
- *  USB HID
- * ========================================================================= */
+/* USB HID */
 
 static void usbd_hid_init(void)
 {
@@ -806,18 +762,11 @@ static void send_single_key(uint8_t key_index)
     report[0] = 0x01;
     report[1] = key_index;
 
-    while ((USBD_GetState() & USB_STAT_CONFIGURED) != USB_STAT_CONFIGURED) {
-        printf("Waiting for connection...\r\n");
-    }
+    while ((USBD_GetState() & USB_STAT_CONFIGURED) != USB_STAT_CONFIGURED);
 
     USBD_HID_Write(hid_instance_handle, &report, sizeof(report), 0);
     report[1] = KEY_NONE;
     USBD_HID_Write(hid_instance_handle, &report, sizeof(report), 0);
-}
-
-static void usbd_hid_keyboard_task(uint8_t key)
-{
-    send_single_key(key);
 }
 
 static void check_usb_receive(void)
@@ -827,13 +776,11 @@ static void check_usb_receive(void)
 
     if (num_bytes >= 2 && rx_buf[0] == 0x02 && rx_buf[1] == 'G') {
         current_game_state = GAME_OVER;
-        printf("Game Over received from PC!\r\n");
+        printf("Game Over received from PC\n");
     }
 }
 
-/* =========================================================================
- *  LCD display
- * ========================================================================= */
+/* LCD display */
 
 void update_display(uint32_t time, uint32_t *top_scores)
 {
@@ -923,15 +870,37 @@ void update_display(uint32_t time, uint32_t *top_scores)
     }
 }
 
-/* =========================================================================
- *  Interrupt handlers
- * ========================================================================= */
+/* CCU4 timer: 1-second LCD update interrupt */
+
+static void lcd_timer_init(void)
+{
+    XMC_CCU4_SLICE_COMPARE_CONFIG_t config = {0};
+    config.prescaler_initval = LCD_TIMER_PRESCALER;
+
+    XMC_CCU4_Init(LCD_TIMER_MODULE, XMC_CCU4_SLICE_MCMS_ACTION_TRANSFER_PR_CR);
+    XMC_CCU4_SLICE_CompareInit(LCD_TIMER_SLICE, &config);
+    XMC_CCU4_SLICE_SetTimerPeriodMatch(LCD_TIMER_SLICE,
+        (uint16_t)((SystemCoreClock / (1U << LCD_TIMER_PRESCALER)) - 1U));
+    XMC_CCU4_EnableShadowTransfer(LCD_TIMER_MODULE, XMC_CCU4_SHADOW_TRANSFER_SLICE_0);
+
+    XMC_CCU4_SLICE_EnableEvent(LCD_TIMER_SLICE, XMC_CCU4_SLICE_IRQ_ID_PERIOD_MATCH);
+    XMC_CCU4_SLICE_SetInterruptNode(LCD_TIMER_SLICE,
+        XMC_CCU4_SLICE_IRQ_ID_PERIOD_MATCH, LCD_TIMER_SR_ID);
+
+    NVIC_SetPriority(LCD_TIMER_IRQn, LCD_TIMER_PRIORITY);
+    NVIC_EnableIRQ(LCD_TIMER_IRQn);
+
+    XMC_CCU4_EnableClock(LCD_TIMER_MODULE, 0U);
+    XMC_CCU4_StartPrescaler(LCD_TIMER_MODULE);
+    XMC_CCU4_SLICE_StartTimer(LCD_TIMER_SLICE);
+}
+
+/* Interrupt handlers */
 
 void SysTick_Handler(void)
 {
     g_ms++;
     if (current_game_state == RUNNING) {
-        lcd_timer++;
         sensor_timer++;
     }
     if (((current_game_state == RUNNING) || (current_game_state == CALIBRATE)) &&
@@ -939,6 +908,15 @@ void SysTick_Handler(void)
         sensor_frame_age_ms++;
     }
     poll_ready = true;
+}
+
+void CCU40_0_IRQHandler(void)
+{
+    XMC_CCU4_SLICE_ClearEvent(LCD_TIMER_SLICE, XMC_CCU4_SLICE_IRQ_ID_PERIOD_MATCH);
+    if (current_game_state == RUNNING) {
+        lcd_update_ready = true;
+        game_time++;
+    }
 }
 
 void ERU0_1_IRQHandler(void)
@@ -974,9 +952,7 @@ static void gesture_irq_init(void)
     NVIC_EnableIRQ(CROUCH_IRQn);
 }
 
-/* =========================================================================
- *  main
- * ========================================================================= */
+/* Main */
 
 int main(void)
 {
@@ -993,38 +969,27 @@ int main(void)
 
     cy_retarget_io_init(CYBSP_DEBUG_UART_HW);
 
-    /* Sensor */
     dev.platform.address = 0x52;
     while (!sensor_initialize()) {
         printf("VL53L7CX initialization failed; retrying\n");
         XMC_Delay(500U);
     }
 
-    /* LCD */
     ILI9488_Init();
-    printf("LCD initialized\n");
     setRotation(3);
     fillScreen(0xFFFF);
     ILI9488_printText("EECS 373:", 5, 5, color565(0,0,0), 0xFFFF, 2);
     ILI9488_printText("Subway Surfers", 30, 130, color565(0,0,0), 0xFFFF, 5);
 
-    /* USB */
-    printf("\x1b[2J\x1b[;H");
-    printf("*********************************************************************\r\n"
-           "\t\temUSB Device: HID generic application\r\n"
-           "*********************************************************************\r\n\n");
     USBD_Init();
-    printf("APP_LOG: Initialization of USB Device successful\r\n\n");
     usbd_hid_init();
-    printf("APP_LOG: End Point initialization done\r\n\n");
     USBD_SetDeviceInfo(&device_info);
-    printf("APP_LOG: Configured the device information for enumeration\r\n\n");
     USBD_Start();
-    printf("\nAPP_LOG: USB device stack started\n\n");
+    printf("USB HID ready\n");
 
     SysTick_Config(SystemCoreClock / 1000U);
+    lcd_timer_init();
 
-    /* Main loop */
     while (1) {
         if (sensor_fault && !sensor_dead) {
             recover_sensor();
@@ -1039,12 +1004,12 @@ int main(void)
                 current_game_state = CALIBRATE;
                 update_display(0, top_scores);
             } else if (current_game_state == RUNNING) {
-                printf("\nSPACE: power-up\n\n");
-                usbd_hid_keyboard_task(KEY_SPACE);
+                printf("SPACE: power-up\n");
+                send_single_key(KEY_SPACE);
             } else if ((current_game_state == PAUSED) && !sensor_fault && !sensor_dead) {
                 current_game_state = RUNNING;
-                printf("\nSPACE: resuming game\n\n");
-                usbd_hid_keyboard_task(KEY_SPACE);
+                printf("SPACE: resuming\n");
+                send_single_key(KEY_SPACE);
             }
         }
 
@@ -1062,18 +1027,15 @@ int main(void)
             if (sensor_fault) {
                 continue;
             }
-            printf("Calibration successful");
-            printf("\nSPACE: game to begin\n\n");
-            usbd_hid_keyboard_task(KEY_SPACE);
+            printf("Calibration successful\n");
+            send_single_key(KEY_SPACE);
             current_game_state = RUNNING;
         }
 
-        if (current_game_state == RUNNING && lcd_timer >= 960) {
-            printf("UPDATING DISPLAY\n\n");
+        if (current_game_state == RUNNING && lcd_update_ready) {
+            lcd_update_ready = false;
             check_usb_receive();
             update_display(game_time, top_scores);
-            lcd_timer = 0;
-            game_time++;
         }
 
         if (poll_ready && current_game_state == RUNNING) {
@@ -1087,7 +1049,7 @@ int main(void)
                     current_game_state = PAUSED;
                     jump = false;
                     crouch = false;
-                    usbd_hid_keyboard_task(KEY_ESC);
+                    send_single_key(KEY_ESC);
                     update_display(0, top_scores);
                     continue;
                 }
@@ -1095,25 +1057,25 @@ int main(void)
 
             if (jump) {
                 jump = false;
-                printf("\nUP\n\n");
-                usbd_hid_keyboard_task(KEY_UP);
+                printf("UP\n");
+                send_single_key(KEY_UP);
             }
             if (crouch) {
                 crouch = false;
-                printf("\nDOWN\n\n");
-                usbd_hid_keyboard_task(KEY_DOWN);
+                printf("DOWN\n");
+                send_single_key(KEY_DOWN);
             }
             if (current_controller_state.left && !previous_controller_state.left) {
-                printf("\nLEFT\n\n");
-                usbd_hid_keyboard_task(KEY_LEFT);
+                printf("LEFT\n");
+                send_single_key(KEY_LEFT);
             }
             if (current_controller_state.right && !previous_controller_state.right) {
-                printf("\nRIGHT\n\n");
-                usbd_hid_keyboard_task(KEY_RIGHT);
+                printf("RIGHT\n");
+                send_single_key(KEY_RIGHT);
             }
             if (current_controller_state.circle && !previous_controller_state.circle) {
-                printf("\nPAUSE\n\n");
-                usbd_hid_keyboard_task(KEY_ESC);
+                printf("PAUSE\n");
+                send_single_key(KEY_ESC);
                 current_game_state = PAUSED;
                 update_display(0, top_scores);
                 current_controller_state.circle = false;
